@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy.exc import OperationalError
 
-from . import accounts, api, assistant, backups, builder, connect, dbadmin, ide, mailcatcher, metrics, names, notify, register, sshgate, standby, system, tls, updates, webhooks
+from . import accounts, api, assistant, backups, builder, connect, dbadmin, ide, mailcatcher, metrics, names, notify, register, sshgate, standby, system, tls, updates, watchdog, webhooks
 from .config import settings
 from .db import SessionLocal, add_missing_columns, engine, is_locked
 from .models import Base
@@ -51,6 +51,7 @@ async def lifespan(_app: FastAPI):
     sched = spawn(backups.scheduler())
     sampler = spawn(metrics.sampler())
     upd = spawn(updates.scheduler())
+    wdog = spawn(watchdog.loop())  # auto-restart of branches that have it turned on
     renew = spawn(tls.renewer()) if tls.enabled() else None
     if settings.ssh_listen > 0:
         try:
@@ -65,6 +66,7 @@ async def lifespan(_app: FastAPI):
     sched.cancel()
     sampler.cancel()
     upd.cancel()
+    wdog.cancel()
     if renew:
         renew.cancel()
 
