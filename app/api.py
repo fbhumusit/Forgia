@@ -337,8 +337,6 @@ async def update_branch(bid: int, data: BranchUpdate, actor: Actor = Depends(cur
         b.refresh_from_prod = data.refresh_from_prod
     if data.auto_build is not None:
         b.auto_build = data.auto_build
-    if data.auto_restart is not None:
-        b.auto_restart = data.auto_restart    
     if data.dev_db is not None and data.dev_db != (b.dev_db or "new"):
         if b.stage != "dev":
             raise HTTPException(400, "la scelta del database vale solo per i branch di sviluppo")
