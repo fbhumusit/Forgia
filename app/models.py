@@ -84,7 +84,7 @@ class Branch(Base):
     # slow queries (like pg_slow_queries.log on Odoo.sh): statements at or above this many ms are
     # logged by Postgres and shown in the console; 0 = off
     slow_ms: Mapped[int] = mapped_column(default=0)
-    # auto-restart watchdog (like CICDoo's per-instance "Auto-restart")
+    # auto-restart watchdog option for each container
     auto_restart: Mapped[bool] = mapped_column(default=False)
     restart_count: Mapped[int] = mapped_column(default=0)
     last_auto_restart: Mapped[datetime | None]
