@@ -131,6 +131,9 @@ class BranchOut(ORM):
     stage: Stage
     refresh_from_prod: bool = False
     auto_build: bool = True
+    auto_restart: bool = False             # watchdog: restart the container when it is down
+    restart_count: int = 0                 # how many times the watchdog restarted it
+    last_auto_restart: datetime | None = None
     install_mode: str = "repo"
     install_modules: str = ""
     test_mode: str = "project"
@@ -178,6 +181,7 @@ class BranchUpdate(BaseModel):
     stage: Stage | None = None
     refresh_from_prod: bool | None = None
     auto_build: bool | None = None
+    auto_restart: bool | None = None   # watchdog on/off for this branch
     # development builds: all the repository's modules or only a list (and what they need); which tests
     install_mode: Literal["repo", "list"] | None = None
     install_modules: str | None = Field(None, max_length=1000)
