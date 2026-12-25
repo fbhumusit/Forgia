@@ -50,7 +50,7 @@ async def _git(args: list[str], log: Callable[[str], None], secret: str | None, 
         log("git: " + line)
     if proc.returncode != 0:
         cmd = next((x for i, x in enumerate(args) if not x.startswith("-") and (i == 0 or args[i - 1] != "-c")), "")
-        raise RuntimeError(f"git {cmd} fallito")
+        raise RuntimeError(f"git {cmd} failed")
     return out
 
 
@@ -59,7 +59,7 @@ async def checkout(p: Project, branch: str, dest: Path, commit: str | None,
     """Return (sha, author, subject) of the checked-out revision."""
     if not p.repo:
         dest.mkdir(parents=True, exist_ok=True)
-        log("Nessun repository collegato: solo moduli standard.")
+        log("No repository linked: standard modules only.")
         return "", "", "nessun repository"
     if settings.runtime == "fake":
         dest.mkdir(parents=True, exist_ok=True)
@@ -87,8 +87,8 @@ async def checkout(p: Project, branch: str, dest: Path, commit: str | None,
         try:
             await _git(auth + ["submodule", "update", "--init", "--recursive", "--depth", "1"], log, tok, dest)
         except RuntimeError as e:
-            raise RuntimeError("sottomoduli non scaricati: per uno privato il token del progetto deve avere "
-                               "accesso anche al suo repository (Contents: read)") from e
+            raise RuntimeError("submodules not downloaded: for a private one the project token must have "
+                               "access to its repository too (Contents: read)") from e
     info = (await _git(["log", "-1", "--format=%H%x1f%an%x1f%s"], lambda _: None, tok, dest)).strip()
     sha, author, subject = (info.split("\x1f") + ["", "", ""])[:3]
     return sha, author, subject
@@ -119,7 +119,7 @@ async def changed_paths(p: Project, dest: Path, old: str | None, new: str | None
         try:  # older than the shallow history: fetch it
             await _git(["fetch", "--depth", "50", repo_url(p), old], quiet, tok, dest)
         except RuntimeError:
-            log(f"Commit precedente {old[:7]} non trovato su GitHub")
+            log(f"Previous commit {old[:7]} not found on GitHub")
             return None
     try:
         out = await _git(["-c", "core.quotepath=off", "diff", "--name-only", "--no-renames", old, new],

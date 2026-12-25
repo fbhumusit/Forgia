@@ -92,7 +92,7 @@ def _download(version: str, log, result: dict | None = None) -> int:
     r = root()
     token = _token(version)
     if not token:
-        log("ERRORE: nessun progetto Enterprise ha un token GitHub: salvalo in Progetto > Nuovo token GitHub")
+        log("ERROR: no Enterprise project has a GitHub token: save it in Project > New GitHub token")
         return 2
     r.mkdir(parents=True, exist_ok=True)
     tmp = r / f".download-{version}"
@@ -116,8 +116,8 @@ def _download(version: str, log, result: dict | None = None) -> int:
     if rc != 0 or not (tmp / "web_enterprise").is_dir():
         shutil.rmtree(tmp, ignore_errors=True)
         log(out[-600:] if out else "")
-        log("ERRORE: download non riuscito. Il token deve avere lo scope 'repo' e il tuo account "
-            "accesso a odoo/enterprise; la versione deve esistere come branch.")
+        log("ERROR: download failed. The token must have the 'repo' scope and your account must have "
+            "access to odoo/enterprise; the version must exist as a branch.")
         return 3
     _, info = _run(["git", "log", "-1", "--format=%H%x1f%cI%x1f%s"], env, cwd=str(tmp))
     sha, date, subject = (info.split("\x1f") + ["", "", ""])[:3]
@@ -190,7 +190,7 @@ async def start(version: str) -> dict:
         try:
             JOB["rc"] = await asyncio.to_thread(_download, version, log)
         except Exception as e:  # noqa: BLE001
-            log(f"ERRORE: {e}")
+            log(f"ERROR: {e}")
             JOB["rc"] = 1
         finally:
             JOB["running"] = False

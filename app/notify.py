@@ -197,7 +197,7 @@ async def send(event: str, key: str = "", **ctx) -> bool:
 
 def last_error(lines: list[str]) -> str:
     """The most telling line of a failed build or update, for the email."""
-    for rx in (r"ERRORE: (.+)", r" (?:ERROR|CRITICAL) .*?: (.+)", r"(\w*(?:Error|Exception)\b:.+)"):
+    for rx in (r"(?:ERRORE|ERROR): (.+)", r" (?:ERROR|CRITICAL) .*?: (.+)", r"(\w*(?:Error|Exception)\b:.+)"):
         for line in reversed(lines):
             m = re.search(rx, line)
             if m:

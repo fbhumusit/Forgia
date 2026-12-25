@@ -80,11 +80,11 @@ async def commit_status(p, b, sha: str, build_id: int, status: str, out: Callabl
     try:
         code, _ = await call(p.git_token, "POST", f"/repos/{p.repo}/statuses/{sha}", body)
     except Exception as e:  # noqa: BLE001 - never fatal
-        out(f"GitHub: esito della build non scritto sul commit ({e})")
+        out(f"GitHub: build result not written on the commit ({e})")
         return False
     if code != 201:
-        out(f"GitHub: esito della build non scritto sul commit (risposta {code}): il token deve avere il "
-            "permesso 'Commit statuses: write' (lo puoi togliere nelle impostazioni del progetto)")
+        out(f"GitHub: build result not written on the commit (response {code}): the token must have the "
+            "'Commit statuses: write' permission (you can remove it in the project settings)")
         return False
     return True
 
