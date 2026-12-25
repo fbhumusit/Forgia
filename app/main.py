@@ -27,12 +27,12 @@ async def lifespan(_app: FastAPI):
     if settings.role == "standby":
         # standby server: its copy of the console's database is replaced at every sync and nothing runs
         # here until it is promoted. Only the status page and the Promote button (app/standby.py).
-        log.info("server di riserva: in attesa, nessuna istanza avviata")
+        log.info("standby server: waiting, no instance started")
         yield
         return
     Base.metadata.create_all(engine)
     for col in add_missing_columns(Base):
-        log.info("database: aggiunta colonna %s", col)
+        log.info("database: added column %s", col)
     # Postgres (another user) writes dumps here, so the folder must be writable by it
     bdir = names.backups_dir()
     bdir.mkdir(parents=True, exist_ok=True)
@@ -40,14 +40,14 @@ async def lifespan(_app: FastAPI):
     try:
         os.chmod(bdir, 0o777)
     except PermissionError:
-        log.warning("impossibile rendere scrivibile %s", bdir)
+        log.warning("cannot make %s writable", bdir)
     with SessionLocal() as s:  # builds cut short by a restart: failed, the newest of each branch queued again
         for bid in builder.recover_interrupted(s):
-            log.info("build %s: rimessa in coda dopo il riavvio", bid)
+            log.info("build %s: queued again after the restart", bid)
     try:
         get_runtime().ensure_network()
     except Exception:
-        log.exception("Docker non raggiungibile: controlla /var/run/docker.sock")
+        log.exception("Docker not reachable: check /var/run/docker.sock")
     sched = spawn(backups.scheduler())
     sampler = spawn(metrics.sampler())
     upd = spawn(updates.scheduler())
@@ -57,9 +57,9 @@ async def lifespan(_app: FastAPI):
         try:
             sshgate.start()
         except Exception:  # noqa: BLE001 - the console works without it
-            log.exception("SSH per i collaboratori non avviato (porta %s)", settings.ssh_listen)
+            log.exception("SSH for collaborators not started (port %s)", settings.ssh_listen)
     if standby.revive_pending():  # this server was a standby and has just been promoted
-        log.warning("riserva promossa: riavvio le istanze con i dati replicati")
+        log.warning("standby promoted: restarting the instances with the replicated data")
         spawn(standby.revive_all())
     yield
     sshgate.stop()
@@ -80,7 +80,7 @@ async def database_busy(request: Request, e: OperationalError):
     """Forgia's database still busy after the wait: say so, instead of a bare 500."""
     if not is_locked(e):
         raise e
-    log.error("database occupato: %s %s non riuscita", request.method, request.url.path)
+    log.error("database busy: %s %s failed", request.method, request.url.path)
     return JSONResponse({"detail": "il database di Forgia è occupato: riprova tra qualche secondo"}, 503)
 
 

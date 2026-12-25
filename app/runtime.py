@@ -124,7 +124,7 @@ class DockerRuntime:
         timer = None
         if timeout:
             def kill() -> None:
-                on_line(f"ERRORE: tempo massimo superato ({timeout // 60} minuti): fermo il processo")
+                on_line(f"ERROR: time limit exceeded ({timeout // 60} minutes): stopping the process")
                 try:
                     c.kill()
                 except Exception:  # noqa: BLE001 - already gone

@@ -643,7 +643,7 @@ def _session(chan, iface, ip: str) -> int:
         pass
     if revoked:
         _say(chan, "\n" + msg(lang, "revoked") + "\n", tty, err=True)
-        log.info("ssh: accesso revocato per %s su %s", u.username, where)
+        log.info("ssh: access revoked for %s on %s", u.username, where)
         return 255
     return es.exit_code()
 
@@ -723,7 +723,7 @@ def start(port: int | None = None, host: str = "0.0.0.0") -> int:
 
     threading.Thread(target=loop, daemon=True, name="forgia-ssh").start()
     bound = srv.getsockname()[1]
-    log.info("SSH per i collaboratori in ascolto sulla porta %s (pubblica %s)", bound, settings.ssh_port)
+    log.info("SSH for collaborators listening on port %s (public %s)", bound, settings.ssh_port)
     return bound
 
 

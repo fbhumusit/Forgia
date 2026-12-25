@@ -486,6 +486,6 @@ async def ask(data: AskIn, actor: Actor = Depends(require_token)):
     known = {c["s"]: c["t"] for c in used}
     secs = [s for s in cited if s in known] or ([] if cited else list(dict.fromkeys(c["s"] for c in used))[:3])
     sources = [_source(lang, s, known[s]) for s in secs]
-    log.info("assistente: %s, %s %s, %s token", actor.username, cfg["provider"], model,
+    log.info("assistant: %s, %s %s, %s tokens", actor.username, cfg["provider"], model,
              (usage.get("prompt_tokens") or 0) + (usage.get("completion_tokens") or 0))
     return {"answer": answer, "found": True, "sources": sources, "model": model}

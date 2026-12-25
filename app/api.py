@@ -97,7 +97,7 @@ async def destroy_branch(project: str, branch: str) -> list[str]:
         except Exception as e:  # noqa: BLE001
             errors.append(f"{what}: {str(e)[:200]}")
     if errors:
-        log.warning("eliminazione di %s/%s incompleta: %s", project, branch, "; ".join(errors))
+        log.warning("deletion of %s/%s incomplete: %s", project, branch, "; ".join(errors))
     return errors
 
 
@@ -386,7 +386,7 @@ async def update_branch(bid: int, data: BranchUpdate, actor: Actor = Depends(cur
         try:
             await asyncio.to_thread(slowlog.apply, names.db_name(b.project.name, b.name), b.slow_ms)
         except Exception as e:  # saved anyway: the next build applies it
-            log.warning("soglia delle query lente di %s/%s salvata ma non applicata: %s",
+            log.warning("slow-query threshold of %s/%s saved but not applied: %s",
                         b.project.name, b.name, e)
     if relabel:
         # Traefik reads the routing from the container's labels: recreate it with the new ones
@@ -394,7 +394,7 @@ async def update_branch(bid: int, data: BranchUpdate, actor: Actor = Depends(cur
             await asyncio.to_thread(get_runtime().relabel, names.container(b.project.name, b.name),
                                     odoo.labels(b.project, b))
         except Exception as e:  # the domains are saved anyway: the next build applies them
-            log.warning("domini di %s/%s salvati, ma il container non e' stato aggiornato: %s",
+            log.warning("domains of %s/%s saved, but the container was not updated: %s",
                         b.project.name, b.name, e)
     audit(actor, "branch.update", f"{b.project.name}/{b.name}",
           ", ".join(f"{k}={v}" for k, v in data.model_dump(exclude_unset=True).items()))

@@ -802,7 +802,7 @@ async def standby_promote(data: PromoteIn, actor: Actor = Depends(require_admin)
     rc = await T(rt.host_script, PROMOTE_SCRIPT, [backend], lines.append)
     if rc != 0:
         raise HTTPException(500, "avvio della promozione non riuscito: " + " ".join(lines[-3:])[:300])
-    log.warning("standby: promozione avviata da %s", actor.username)
+    log.warning("standby: promotion started by %s", actor.username)
     return {"started": True}
 
 
@@ -830,7 +830,7 @@ async def revive_all() -> None:
         try:
             await task
         except Exception:  # noqa: BLE001
-            log.exception("standby: riavvio del branch %s non riuscito", branch_id)
+            log.exception("standby: restart of branch %s failed", branch_id)
 
 
 def revive_pending() -> bool:

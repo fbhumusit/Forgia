@@ -191,7 +191,7 @@ async def send(event: str, key: str = "", **ctx) -> bool:
         await asyncio.to_thread(_smtp_send, cfg, recipients(cfg["recipients"]), subject, body)
         return True
     except Exception as e:  # noqa: BLE001 - an alert must never break what it reports on
-        log.warning("notifica %s non inviata: %s", event, e)
+        log.warning("notification %s not sent: %s", event, e)
         return False
 
 

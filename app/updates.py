@@ -268,7 +268,7 @@ async def start(version: str, trigger: str = "manual") -> dict:
         try:
             await _run(version, trigger, say)
         except Exception as e:  # noqa: BLE001
-            log.exception("aggiornamento di Odoo %s", version)
+            log.exception("Odoo %s update failed", version)
             say(f"ERRORE: {e}")
             job["rc"] = 1
             await notify.send("update", key=version, version=version, reason=str(e)[:300])
