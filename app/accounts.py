@@ -95,12 +95,12 @@ class UserOut(BaseModel):
 
 def _check_password_rules(pw: str) -> None:
     if len(pw) < MIN_PASSWORD:
-        raise HTTPException(422, "la password deve avere almeno 10 caratteri")
+        raise HTTPException(422, "the password must be at least 10 characters long")
 
 
 def _check_kind(role: str) -> None:
     if role not in USER_KINDS:
-        raise HTTPException(422, "ruolo non valido")
+        raise HTTPException(422, "invalid role")
 
 
 def _github_login(s: Session, value: str | None, user_id: int | None) -> str | None:
@@ -109,10 +109,10 @@ def _github_login(s: Session, value: str | None, user_id: int | None) -> str | N
     if not v:
         return None
     if not GITHUB_LOGIN.match(v):
-        raise HTTPException(422, "nome utente GitHub non valido")
+        raise HTTPException(422, "invalid GitHub username")
     other = s.scalar(select(User).where(func.lower(User.github_login) == v.lower()))
     if other is not None and other.id != user_id:
-        raise HTTPException(409, "questo account GitHub e' gia' collegato a un altro utente")
+        raise HTTPException(409, "this GitHub account is already linked to another user")
     return v
 
 
@@ -143,12 +143,12 @@ def auth_options():
 def login(data: LoginIn, request: Request, s: Session = Depends(get_session)):
     name, ip = data.username.strip().lower(), _ip(request)
     if _too_many("u:" + name, "ip:" + ip):
-        raise HTTPException(429, "troppi tentativi: riprova tra qualche minuto")
+        raise HTTPException(429, "too many attempts: try again in a few minutes")
     u = s.scalar(select(User).where(User.username == name))
     if u is None or not u.active or not check_password(data.password, u.password_hash):
         _failed("u:" + name, "ip:" + ip)
         audit(None, "login.failed", name, ip=ip)
-        raise HTTPException(401, "nome utente o password non validi")
+        raise HTTPException(401, "invalid username or password")
     if u.totp_enabled:
         if not data.code:
             return {"need_code": True}  # password right: now the code from the app
@@ -156,7 +156,7 @@ def login(data: LoginIn, request: Request, s: Session = Depends(get_session)):
         if step is None:
             _failed("u:" + name, "ip:" + ip)
             audit(None, "login.failed", name, "codice della verifica in due passaggi", ip=ip)
-            raise HTTPException(401, "codice non valido: usa quello che l'app mostra adesso")
+            raise HTTPException(401, "invalid code: use the one the app shows now")
         u.totp_last = step
     _FAILS.pop("u:" + name, None)
     return _signed_in(s, u, ip, "password + 2FA" if u.totp_enabled else "password")
@@ -179,7 +179,7 @@ def logout(actor: Actor = Depends(require_token), cred: HTTPAuthorizationCredent
 
 def _own_user(actor: Actor, s: Session) -> User:
     if actor.emergency:
-        raise HTTPException(400, "con il token di emergenza non c'e' un utente da modificare")
+        raise HTTPException(400, "the emergency token has no user to change")
     return s.get(User, actor.user_id)
 
 
@@ -189,7 +189,7 @@ def change_own_password(data: PasswordIn, actor: Actor = Depends(require_token),
                         s: Session = Depends(get_session)):
     u = _own_user(actor, s)
     if not check_password(data.current, u.password_hash):
-        raise HTTPException(400, "la password attuale non e' corretta")
+        raise HTTPException(400, "the current password is wrong")
     _check_password_rules(data.new)
     u.password_hash = hash_password(data.new)
     s.commit()
@@ -203,7 +203,7 @@ def totp_setup(actor: Actor = Depends(require_token), s: Session = Depends(get_s
     """A new secret to scan with the authenticator app. It counts only after /auth/2fa/enable."""
     u = _own_user(actor, s)
     if u.totp_enabled:
-        raise HTTPException(409, "la verifica in due passaggi e' gia' attiva")
+        raise HTTPException(409, "two-step verification is already on")
     u.totp_secret = totp_secret()
     s.commit()
     uri = totp_uri(u.totp_secret, u.username)
@@ -220,10 +220,10 @@ def totp_setup(actor: Actor = Depends(require_token), s: Session = Depends(get_s
 def totp_enable(data: CodeIn, actor: Actor = Depends(require_token), s: Session = Depends(get_session)):
     u = _own_user(actor, s)
     if not u.totp_secret:
-        raise HTTPException(400, "prima genera il codice QR")
+        raise HTTPException(400, "generate the QR code first")
     step = totp_check(u.totp_secret, data.code, 0)
     if step is None:
-        raise HTTPException(400, "codice non valido: usa quello che l'app mostra adesso")
+        raise HTTPException(400, "invalid code: use the one the app shows now")
     u.totp_enabled, u.totp_last = True, step
     s.commit()
     audit(actor, "user.2fa", u.username, "attivata")
@@ -234,9 +234,9 @@ def totp_disable(data: PasswordIn, actor: Actor = Depends(require_token), s: Ses
     """Turn it off: needs the password (`current`) and a code from the app (`new`)."""
     u = _own_user(actor, s)
     if not check_password(data.current, u.password_hash):
-        raise HTTPException(400, "la password attuale non e' corretta")
+        raise HTTPException(400, "the current password is wrong")
     if u.totp_enabled and totp_check(u.totp_secret, data.new, 0) is None:
-        raise HTTPException(400, "codice non valido: usa quello che l'app mostra adesso")
+        raise HTTPException(400, "invalid code: use the one the app shows now")
     u.totp_enabled, u.totp_secret, u.totp_last = False, None, 0
     s.commit()
     audit(actor, "user.2fa", u.username, "disattivata")
@@ -248,7 +248,7 @@ STATE_COOKIE = "forgia_gh_state"
 
 def _gh_on() -> None:
     if not (settings.github_client_id and settings.github_client_secret):
-        raise HTTPException(404, "accesso con GitHub non configurato")
+        raise HTTPException(404, "sign-in with GitHub is not configured")
 
 
 def _base(request: Request) -> str:
@@ -282,7 +282,7 @@ async def _github_user(code: str, redirect_uri: str) -> str:
                                "code": code, "redirect_uri": redirect_uri})
         tok = r.json().get("access_token")
         if not tok:
-            raise ValueError("GitHub non ha dato l'accesso")
+            raise ValueError("GitHub did not grant access")
         u = await c.get("https://api.github.com/user", headers={"Authorization": f"Bearer {tok}",
                                                                  "Accept": "application/vnd.github+json"})
         return u.json()["login"]
@@ -329,11 +329,11 @@ def list_users(_: Actor = Depends(require_admin), s: Session = Depends(get_sessi
 def create_user(data: UserCreate, actor: Actor = Depends(require_admin), s: Session = Depends(get_session)):
     name = data.username.strip().lower()
     if not USERNAME.match(name) or name == "token":
-        raise HTTPException(422, "nome utente non valido: 3-40 caratteri, minuscole, numeri, punto, trattino")
+        raise HTTPException(422, "invalid username: 3-40 characters, lowercase letters, digits, dot, hyphen")
     _check_kind(data.role)
     _check_password_rules(data.password)
     if s.scalar(select(User).where(User.username == name)):
-        raise HTTPException(409, "nome utente gia' in uso")
+        raise HTTPException(409, "username already in use")
     u = User(username=name, password_hash=hash_password(data.password), role=data.role,
              github_login=_github_login(s, data.github_login, None))
     s.add(u)
@@ -346,9 +346,9 @@ def create_user(data: UserCreate, actor: Actor = Depends(require_admin), s: Sess
 def update_user(uid: int, data: UserUpdate, actor: Actor = Depends(require_admin), s: Session = Depends(get_session)):
     u = s.get(User, uid)
     if u is None:
-        raise HTTPException(404, "utente non trovato")
+        raise HTTPException(404, "user not found")
     if u.id == actor.user_id and ((data.role and data.role != "admin") or data.active is False):
-        raise HTTPException(400, "non puoi togliere a te stesso il ruolo Admin o disattivarti")
+        raise HTTPException(400, "you cannot remove your own Admin role or deactivate yourself")
     changes, sign_out = [], False
     if data.role is not None and data.role != u.role:
         _check_kind(data.role)
@@ -382,9 +382,9 @@ def update_user(uid: int, data: UserUpdate, actor: Actor = Depends(require_admin
 def delete_user(uid: int, actor: Actor = Depends(require_admin), s: Session = Depends(get_session)):
     u = s.get(User, uid)
     if u is None:
-        raise HTTPException(404, "utente non trovato")
+        raise HTTPException(404, "user not found")
     if u.id == actor.user_id:
-        raise HTTPException(400, "non puoi eliminare il tuo utente")
+        raise HTTPException(400, "you cannot delete your own user")
     s.execute(delete(UserSession).where(UserSession.user_id == u.id))
     s.execute(delete(ProjectMember).where(ProjectMember.user_id == u.id))
     s.execute(delete(SshKey).where(SshKey.user_id == u.id))

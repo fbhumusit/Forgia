@@ -179,7 +179,7 @@ def _changes(repo: Path, env: dict, old: dict, new_date: str) -> dict:
 
 async def start(version: str) -> dict:
     if JOB.get("running"):
-        raise RuntimeError(f"e' gia' in corso lo scaricamento di Enterprise {JOB['version']}")
+        raise RuntimeError(f"Enterprise {JOB['version']} is already being downloaded")
     JOB.clear()
     JOB.update(version=version, running=True, lines=[], rc=None, started=time.time())
 

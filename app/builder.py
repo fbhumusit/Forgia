@@ -681,7 +681,7 @@ async def _pipeline(build_id: int, log: BuildLog, restore_backup_id: int | None,
                   + (f", Enterprise {b.pin_enterprise}" if b.pin_enterprise else ""))
     if p.edition == "enterprise" and settings.enterprise_dir and (b.stage == "dev" or upgrade_prod) \
             and not (odoo.enterprise_dir(p) / "web_enterprise").is_dir():
-        raise RuntimeError(f"mancano i moduli Enterprise {p.odoo_version}: scaricali in Sistema > Aggiornamenti Odoo")
+        raise RuntimeError(f"Enterprise modules {p.odoo_version} are missing: download them in System > Odoo updates")
     await T(rt.ensure_network)
 
     src = names.src_dir(p.name, b.name)
@@ -1013,8 +1013,8 @@ async def run_rename(build_id: int, new: str) -> str:
         with SessionLocal() as s:
             b = s.get(Branch, branch_id)
             if b is not None:
-                queue_build(s, b, "manual", message=f"avvio come {b.name}" if status == "success"
-                                 else "riavvio dopo una rinomina non riuscita")
+                queue_build(s, b, "manual", message=f"start as {b.name}" if status == "success"
+                                 else "restart after a failed rename")
     return status
 
 
@@ -1039,7 +1039,7 @@ async def _rename(build_id: int, new: str, log: BuildLog) -> bool:
     if not await gitops.branch_exists(p, new):
         raise RuntimeError(f"on GitHub ({p.repo}) there is no branch {new}: rename or create it there first")
     if await T(rt.db_exists, new_db):
-        raise RuntimeError(f"esiste gia' un database {new_db}")
+        raise RuntimeError(f"a database {new_db} already exists")
     had_db = await T(rt.db_exists, old_db)
     if had_db:
         log.write("Safety backup before the rename")

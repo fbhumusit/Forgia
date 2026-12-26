@@ -45,7 +45,7 @@ class RegisterIn(BaseModel):
     def _email(cls, v: str) -> str:
         v = v.strip()
         if not EMAIL_RE.match(v):
-            raise ValueError("indirizzo email non valido")
+            raise ValueError("invalid email address")
         return v
 
     @field_validator("name", "company")
@@ -106,9 +106,9 @@ def get_registration():
 @router.post("")
 async def register(data: RegisterIn, actor: Actor = Depends(require_admin)):
     if not settings.register_url:
-        raise HTTPException(400, "la registrazione non è attiva in questa installazione")
+        raise HTTPException(400, "registration is not active in this installation")
     if not data.consent:
-        raise HTTPException(400, "per registrarti serve il consenso al trattamento dei dati")
+        raise HTTPException(400, "to register, your consent to the processing of your data is needed")
     now = utcnow()
     payload = {"email": data.email, "name": data.name, "company": data.company, "language": data.lang,
                "consent": "yes", "consent_at": _iso(now), "request": "register", "source": "console",
@@ -117,7 +117,7 @@ async def register(data: RegisterIn, actor: Actor = Depends(require_admin)):
         await asyncio.to_thread(_post, payload)
     except Exception as e:  # noqa: BLE001 - shown to the Admin, nothing is saved
         log.warning("registration not sent: %s", e)
-        raise HTTPException(502, f"registrazione non inviata: {str(e)[:250]}") from None
+        raise HTTPException(502, f"registration not sent: {str(e)[:250]}") from None
     with SessionLocal() as s:
         row = _row(s)
         row.status, row.ask_after = "done", None
@@ -135,7 +135,7 @@ def skip(data: SkipIn, actor: Actor = Depends(require_admin)):
     with SessionLocal() as s:
         row = _row(s)
         if row.status == "done":
-            raise HTTPException(400, "questa installazione è già registrata")
+            raise HTTPException(400, "this installation is already registered")
         row.status = data.answer
         row.ask_after = utcnow() + timedelta(days=LATER_DAYS) if data.answer == "later" else None
         row.username = actor.username
@@ -151,7 +151,7 @@ async def withdraw(actor: Actor = Depends(require_admin)):
     with SessionLocal() as s:
         row = s.get(Registration, 1)
         if not row or row.status != "done":
-            raise HTTPException(400, "questa installazione non è registrata")
+            raise HTTPException(400, "this installation is not registered")
         email = row.email
     if settings.register_url:
         payload = {"email": email, "request": "delete", "source": "console", "requested_at": _iso(utcnow()),
@@ -160,7 +160,7 @@ async def withdraw(actor: Actor = Depends(require_admin)):
             await asyncio.to_thread(_post, payload)
         except Exception as e:  # noqa: BLE001
             log.warning("deletion request not sent: %s", e)
-            raise HTTPException(502, f"richiesta di cancellazione non inviata: {str(e)[:250]}") from None
+            raise HTTPException(502, f"deletion request not sent: {str(e)[:250]}") from None
     with SessionLocal() as s:
         row = _row(s)
         row.status, row.ask_after = "withdrawn", None

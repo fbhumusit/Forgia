@@ -42,26 +42,26 @@ def client() -> httpx.Client:
 
 def _call(method: str, path: str, **kw) -> httpx.Response:
     if not settings.mail_catcher:
-        raise HTTPException(503, "mail catcher non attivo in questa installazione")
+        raise HTTPException(503, "mail catcher not active in this installation")
     try:
         with client() as c:
             r = c.request(method, path, **kw)
     except httpx.HTTPError:
-        raise HTTPException(503, "mail catcher non raggiungibile") from None
+        raise HTTPException(503, "mail catcher not reachable") from None
     if r.status_code == 404:
-        raise HTTPException(404, "email non trovata")
+        raise HTTPException(404, "email not found")
     if r.status_code >= 400:
-        raise HTTPException(502, f"il mail catcher ha risposto {r.status_code}")
+        raise HTTPException(502, f"the mail catcher answered {r.status_code}")
     return r
 
 
 def _branch(s: Session, bid: int, actor: Actor) -> Branch:
     b = s.get(Branch, bid)
     if b is None:
-        raise HTTPException(404, f"Branch {bid} non trovato")
+        raise HTTPException(404, f"Branch {bid} not found")
     need(actor, b.project, b.stage)
     if b.stage == "prod":
-        raise HTTPException(400, "in produzione le email partono davvero: il mail catcher non le cattura")
+        raise HTTPException(400, "in production emails are really sent: the mail catcher does not catch them")
     return b
 
 
@@ -87,7 +87,7 @@ def _own(b: Branch, mid: str) -> dict:
     """The message, only if this branch sent it (ids of other branches' mail answer 404)."""
     m = _call("GET", f"/message/{mid}").json()
     if m.get("Username") != odoo.mail_tag(b.project, b):
-        raise HTTPException(404, "email non trovata")
+        raise HTTPException(404, "email not found")
     return m
 
 
@@ -130,7 +130,7 @@ def mail_attachment(bid: int, mid: str, part: str, actor: Actor = Depends(curren
     m = _own(b, mid)
     att = next((a for a in m.get("Attachments") or [] if a.get("PartID") == part), None)
     if att is None:
-        raise HTTPException(404, "allegato non trovato")
+        raise HTTPException(404, "attachment not found")
     r = _call("GET", f"/message/{mid}/part/{part}")
     name = (att.get("FileName") or f"allegato-{part}").replace('"', "")
     # always a download, never shown in the console's own page (an attachment may be HTML)
@@ -164,7 +164,7 @@ def _valid(value: str | None) -> bool:
 def open_session(request: Request, response: Response, actor: Actor = Depends(require_admin)):
     """Sets the cookie that opens /mail/ (every branch's mail) for a few hours."""
     if not settings.mail_catcher:
-        raise HTTPException(503, "mail catcher non attivo in questa installazione")
+        raise HTTPException(503, "mail catcher not active in this installation")
     exp = int(time.time()) + TTL
     https = request.headers.get("x-forwarded-proto", request.url.scheme) == "https"
     response.set_cookie(COOKIE, f"{exp}.{_sign(exp)}", max_age=TTL, path=PATH, httponly=True,

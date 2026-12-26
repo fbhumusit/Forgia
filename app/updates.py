@@ -164,7 +164,7 @@ def _rebuild(version: str, stages: tuple, enterprise_only: bool, say) -> int:
                 if not b.auto_build:
                     say(f"{p.name}/{b.name}: automatic build turned off, not rebuilding it")
                     continue
-                builder.queue_build(s, b, "update", message=f"aggiornamento di Odoo {version}", author="Forgia")
+                builder.queue_build(s, b, "update", message=f"Odoo {version} update", author="Forgia")
                 say(f"{p.name}/{b.name}: rebuild started")
                 n += 1
     return n
@@ -256,7 +256,7 @@ async def _run(version: str, trigger: str, say) -> None:
 async def start(version: str, trigger: str = "manual") -> dict:
     job = enterprise.JOB
     if job.get("running"):
-        raise RuntimeError(f"e' gia' in corso l'aggiornamento di Odoo {job['version']}")
+        raise RuntimeError(f"the Odoo {job['version']} update is already running")
     job.clear()
     job.update(version=version, running=True, lines=[], rc=None, started=time.time(), kind="update",
                trigger=trigger)

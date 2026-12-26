@@ -290,7 +290,7 @@ def _rclone_env(cfg: dict, obscured_password: str = "") -> dict:
                "RCLONE_CONFIG_DEST_ENDPOINT": cfg.get("endpoint", ""),
                "RCLONE_CONFIG_DEST_REGION": cfg.get("region", "") or "us-east-1"}
         return env
-    raise ValueError("tipo di destinazione sconosciuto")
+    raise ValueError("unknown destination type")
 
 
 def _remote_path(cfg: dict, *parts: str) -> str:

@@ -340,13 +340,13 @@ async def open_ide(bid: int, actor: Actor = Depends(current_actor), s: Session =
     signs the browser in. The console calls it again every few seconds while the answer is "preparing"."""
     b = s.get(Branch, bid)
     if b is None:
-        raise HTTPException(404, "branch non trovato")
+        raise HTTPException(404, "branch not found")
     p = b.project
     need(actor, p, b.stage)
     if b.stage not in STAGES:
-        raise HTTPException(409, "l'editor online è disponibile solo per i branch di sviluppo e di staging")
+        raise HTTPException(409, "the online editor is available only for development and staging branches")
     if not names.src_dir(p.name, b.name).is_dir():
-        raise HTTPException(409, "il branch non ha ancora una build: costruiscilo prima di aprire l'editor")
+        raise HTTPException(409, "the branch has no build yet: build it before opening the editor")
     job = _jobs.get(bid)
     if job and job["state"] == "preparing":
         return {"state": "preparing", "step": job.get("step", "")}
@@ -357,7 +357,7 @@ async def open_ide(bid: int, actor: Actor = Depends(current_actor), s: Session =
     if rt.status(container(p, b)) != "running":
         from .builder import busy, snapshot
         if busy(bid):
-            raise HTTPException(409, "c'è una build in corso su questo branch: riprova quando è finita")
+            raise HTTPException(409, "a build is running on this branch: try again when it has finished")
         ps, bs = snapshot(p), snapshot(b)
         odoo.apply_branch(ps, bs)
         _jobs[bid] = {"state": "preparing", "step": "image"}
@@ -378,7 +378,7 @@ async def open_ide(bid: int, actor: Actor = Depends(current_actor), s: Session =
 async def close_ide(bid: int, actor: Actor = Depends(current_actor), s: Session = Depends(get_session)):
     b = s.get(Branch, bid)
     if b is None:
-        raise HTTPException(404, "branch non trovato")
+        raise HTTPException(404, "branch not found")
     need(actor, b.project, b.stage)
     await asyncio.to_thread(get_runtime().remove, container(b.project, b))
     audit(actor, "branch.ide.stop", f"{b.project.name}/{b.name}")
@@ -389,7 +389,7 @@ async def close_ide(bid: int, actor: Actor = Depends(current_actor), s: Session 
 def ide_status(bid: int, actor: Actor = Depends(current_actor), s: Session = Depends(get_session)):
     b = s.get(Branch, bid)
     if b is None:
-        raise HTTPException(404, "branch non trovato")
+        raise HTTPException(404, "branch not found")
     need(actor, b.project, b.stage)
     job = _jobs.get(bid)
     if job:
@@ -404,13 +404,13 @@ async def restart_odoo(bid: int, actor: Actor = Depends(current_actor), s: Sessi
     from .builder import busy
     b = s.get(Branch, bid)
     if b is None:
-        raise HTTPException(404, "branch non trovato")
+        raise HTTPException(404, "branch not found")
     p = b.project
     need(actor, p, b.stage)
     if busy(bid):
-        raise HTTPException(409, "c'è una build in corso su questo branch: riprova quando è finita")
+        raise HTTPException(409, "a build is running on this branch: try again when it has finished")
     if not await asyncio.to_thread(get_runtime().restart, names.container(p.name, b.name)):
-        raise HTTPException(409, "l'istanza Odoo non c'è: ricostruisci il branch")
+        raise HTTPException(409, "the Odoo instance is not there: rebuild the branch")
     audit(actor, "branch.restart", f"{p.name}/{b.name}")
     return {"ok": True}
 
