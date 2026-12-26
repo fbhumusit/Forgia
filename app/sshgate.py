@@ -255,7 +255,7 @@ class KeyIn(BaseModel):
 def _me(actor: Actor, s: Session) -> User:
     u = s.get(User, actor.user_id) if actor.user_id else None
     if u is None:
-        raise HTTPException(409, "il token di emergenza non ha un account: le chiavi SSH sono personali")
+        raise HTTPException(409, "the emergency token has no account: SSH keys are personal")
     return u
 
 
@@ -290,7 +290,7 @@ def delete_key(kid: int, actor: Actor = Depends(require_token), s: Session = Dep
     u = _me(actor, s)
     k = s.get(SshKey, kid)
     if k is None or k.user_id != u.id:
-        raise HTTPException(404, "chiave non trovata")
+        raise HTTPException(404, "key not found")
     s.delete(k)
     s.commit()
     audit(actor, "ssh.key_delete", u.username, f"{k.name} {k.fingerprint}")
@@ -308,11 +308,11 @@ def import_github(actor: Actor = Depends(require_token), s: Session = Depends(ge
     """The public keys of the GitHub account linked to the user (github.com/<login>.keys), like Odoo.sh."""
     u = _me(actor, s)
     if not u.github_login:
-        raise HTTPException(409, "il tuo utente non è collegato a un account GitHub")
+        raise HTTPException(409, "your user is not linked to a GitHub account")
     try:
         text = github_keys(u.github_login)
     except Exception as e:  # noqa: BLE001
-        raise HTTPException(502, f"GitHub non raggiungibile: {str(e)[:150]}") from None
+        raise HTTPException(502, f"GitHub unreachable: {str(e)[:150]}") from None
     added, skipped = [], 0
     for line in text.splitlines():
         if not line.strip():

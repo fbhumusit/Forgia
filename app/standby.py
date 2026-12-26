@@ -103,7 +103,7 @@ def console_url() -> str:
 
 def _not_standby() -> None:
     if settings.role == "standby":
-        raise HTTPException(409, "questo server e' una riserva: la configurazione si fa sul server principale")
+        raise HTTPException(409, "this server is a standby: it is configured from the primary server")
 
 
 def _sqlite_file() -> str:
@@ -246,7 +246,7 @@ def _host(pubkey: str) -> dict:
     rc = rt.host_script(script, [base64.b64encode(gate.encode()).decode(), pubkey, str(settings.pg_local_port)],
                         lines.append)
     if rc != 0:
-        raise RuntimeError("configurazione SSH non riuscita: " + " ".join(lines[-3:])[:300])
+        raise RuntimeError("SSH setup failed: " + " ".join(lines[-3:])[:300])
     info = {"host_keys": [], "ssh_port": 22, "root_login": ""}
     for line in lines:
         if line.startswith("HOSTKEY "):
@@ -336,7 +336,7 @@ class StandbyIn(BaseModel):
 async def standby_save(data: StandbyIn, actor: Actor = Depends(require_admin)):
     _not_standby()
     if data.interval_min not in INTERVALS:
-        raise HTTPException(400, "intervallo non valido")
+        raise HTTPException(400, "invalid interval")
     cfg = config()
     cfg["interval_min"] = data.interval_min
     await T(_save, cfg)
@@ -364,7 +364,7 @@ async def standby_pair_code(actor: Actor = Depends(require_admin)):
     try:
         res = await T(_new_code)
     except RuntimeError as e:
-        raise HTTPException(409, f"preparazione della replica non riuscita: {e}") from None
+        raise HTTPException(409, f"replication setup failed: {e}") from None
     audit(actor, "system.standby", "codice di collegamento")
     return res
 
@@ -386,7 +386,7 @@ async def standby_unpair(actor: Actor = Depends(require_admin)):
     try:
         await T(work)
     except Exception as e:  # noqa: BLE001
-        raise HTTPException(409, f"scollegamento non riuscito: {str(e)[:200]}") from None
+        raise HTTPException(409, f"disconnection failed: {str(e)[:200]}") from None
     audit(actor, "system.standby", "scollegata", cfg.get("standby_ip", ""))
 
 
@@ -612,7 +612,7 @@ def _install_job(mode: str, ip: str, port: int, password: str | None, user_key: 
 def _start_install(mode: str, ip: str, port: int, password=None, user_key=None, overwrite=False) -> None:
     global _install_task
     if _install_task is not None and not _install_task.done():
-        raise HTTPException(409, "installazione della riserva gia' in corso")
+        raise HTTPException(409, "standby installation already running")
     state_dir().mkdir(parents=True, exist_ok=True)
     (state_dir() / "install.log").write_text("")
     _write(state_dir() / "install.json", json.dumps({
@@ -636,13 +636,13 @@ async def standby_install(data: InstallIn, actor: Actor = Depends(require_admin)
     _not_standby()
     ip = data.ip.strip()
     if not IP_RE.match(ip) or any(int(x) > 255 for x in ip.split(".")):
-        raise HTTPException(400, "indirizzo IP non valido")
+        raise HTTPException(400, "invalid IP address")
     if re.search(r"(^|[^0-9])" + re.escape(ip) + r"([^0-9]|$)", settings.base_domain.replace("-", ".")):
-        raise HTTPException(400, "questo e' l'IP del server principale: la riserva va su un'altra VPS")
+        raise HTTPException(400, "this is the primary server's IP: the standby goes on another VPS")
     if not (data.password or "").strip() and not (data.private_key or "").strip():
-        raise HTTPException(400, "serve la password di root o una chiave SSH")
+        raise HTTPException(400, "the root password or an SSH key is needed")
     if config().get("standby_ip"):
-        raise HTTPException(409, "c'e' gia' una riserva collegata: scollegala prima di installarne un'altra")
+        raise HTTPException(409, "a standby is already connected: disconnect it before installing another one")
     _start_install("install", ip, data.ssh_port, (data.password or None), (data.private_key or None), data.overwrite)
     audit(actor, "system.standby", "installazione", ip)
     return await T(overview)
@@ -655,7 +655,7 @@ async def standby_update(actor: Actor = Depends(require_admin)):
     cfg = config()
     ssh = cfg.get("console_ssh") or {}
     if not cfg.get("standby_ip") or not ssh.get("ip") or not (state_dir() / "console_key").exists():
-        raise HTTPException(409, "la riserva non e' stata installata dalla console: aggiornala da installa-riserva.cmd")
+        raise HTTPException(409, "the standby was not installed from the console: update it with installa-riserva.cmd")
     _start_install("update", ssh["ip"], int(ssh.get("port") or 22))
     audit(actor, "system.standby", "aggiornamento", cfg["standby_ip"])
     return await T(overview)
@@ -674,11 +674,11 @@ class PairIn(BaseModel):
 @public.post("/pair")
 async def pair(data: PairIn, request: Request):
     if settings.role == "standby":
-        raise HTTPException(409, "questo server e' una riserva: la configurazione si fa sul server principale")
+        raise HTTPException(409, "this server is a standby: it is configured from the primary server")
     now = time.time()
     _FAILS[:] = [t for t in _FAILS if now - t < 900]
     if len(_FAILS) >= 20:
-        raise HTTPException(429, "troppi tentativi: riprova tra qualche minuto")
+        raise HTTPException(429, "too many attempts: try again in a few minutes")
     cfg = config()
     pair_cfg = cfg.get("pair") or {}
     token = data.code.split("#", 1)[-1].strip()
@@ -686,20 +686,20 @@ async def pair(data: PairIn, request: Request):
           and hmac.compare_digest(hashlib.sha256(token.encode()).hexdigest(), pair_cfg["hash"]))
     if not ok:
         _FAILS.append(now)
-        raise HTTPException(403, "codice di collegamento non valido o scaduto")
+        raise HTTPException(403, "invalid or expired connection code")
     key = " ".join(data.public_key.split()[:2])
     if not PUBKEY_RE.match(key):
-        raise HTTPException(400, "chiave pubblica non valida")
+        raise HTTPException(400, "invalid public key")
     ip = data.standby_ip.strip() if IP_RE.match(data.standby_ip.strip()) else ""
     try:
         await T(_prepare_postgres, cfg["repl_password"])
         host = await T(_host, key)
         if host["root_login"] == "no":
             await T(_host, "")
-            raise HTTPException(409, "il server non accetta l'accesso di root con chiave SSH (PermitRootLogin no)")
+            raise HTTPException(409, "the server does not accept root sign-in with an SSH key (PermitRootLogin no)")
         await T(_new_slot)
     except RuntimeError as e:
-        raise HTTPException(409, f"preparazione della replica non riuscita: {e}") from None
+        raise HTTPException(409, f"replication setup failed: {e}") from None
     cfg.pop("pair", None)
     cfg.update(standby_ip=ip or (request.client.host if request.client else ""), public_key=key,
                paired_at=utcnow().isoformat(timespec="seconds"))
@@ -766,7 +766,7 @@ def local() -> dict:
 
 def _is_standby() -> None:
     if settings.role != "standby":
-        raise HTTPException(409, "questo server non e' una riserva")
+        raise HTTPException(409, "this server is not a standby")
 
 
 @public.get("/local")
@@ -793,7 +793,7 @@ async def standby_promote(data: PromoteIn, actor: Actor = Depends(require_admin)
     d = Path(settings.standby_dir)
     try:
         if (d / "promozione").read_text().strip() in ("in corso", "fatta"):
-            raise HTTPException(409, "promozione gia' in corso")
+            raise HTTPException(409, "promotion already running")
     except OSError:
         pass
     rt = get_runtime()
@@ -801,7 +801,7 @@ async def standby_promote(data: PromoteIn, actor: Actor = Depends(require_admin)
     lines: list[str] = []
     rc = await T(rt.host_script, PROMOTE_SCRIPT, [backend], lines.append)
     if rc != 0:
-        raise HTTPException(500, "avvio della promozione non riuscito: " + " ".join(lines[-3:])[:300])
+        raise HTTPException(500, "could not start the promotion: " + " ".join(lines[-3:])[:300])
     log.warning("standby: promotion started by %s", actor.username)
     return {"started": True}
 
@@ -819,7 +819,7 @@ async def revive_all() -> None:
         branches = sorted(s.scalars(select(Branch)).all(), key=lambda b: (order.get(b.stage, 3), b.id))
         jobs = []
         for b in branches:
-            bd = Build(branch_id=b.id, trigger="failover", message="Riavvio sul server di riserva promosso",
+            bd = Build(branch_id=b.id, trigger="failover", message="Restart on the promoted standby server",
                        author="Forgia")
             s.add(bd)
             s.commit()

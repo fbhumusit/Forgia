@@ -409,10 +409,10 @@ class ConnectIn(BaseModel):
 def _branch(s: Session, bid: int, actor: Actor) -> Branch:
     b = s.get(Branch, bid)
     if b is None:
-        raise HTTPException(404, "branch non trovato")
+        raise HTTPException(404, "branch not found")
     need(actor, b.project, b.stage)
     if get_runtime().status(names.container(b.project.name, b.name)) != "running":
-        raise HTTPException(409, "l'istanza Odoo non è in esecuzione")
+        raise HTTPException(409, "the Odoo instance is not running")
     return b
 
 
@@ -426,7 +426,7 @@ async def odoo_users(bid: int, actor: Actor = Depends(current_actor), s: Session
     code, out = await asyncio.to_thread(get_runtime().exec, names.container(p.name, b.name), shell_cmd(p, b, script), env)
     users = parse_users(out)
     if code != 0 and not users:
-        raise HTTPException(502, "elenco degli utenti di Odoo non disponibile: " + (out.strip().splitlines() or ["?"])[-1][:200])
+        raise HTTPException(502, "list of Odoo users not available: " + (out.strip().splitlines() or ["?"])[-1][:200])
     return {"users": users, "truncated": len(users) >= USERS_LIMIT}
 
 
@@ -461,13 +461,13 @@ async def connect(bid: int, tasks: BackgroundTasks, data: ConnectIn | None = Non
     want = (data.login if data else "").strip()
     b = s.get(Branch, bid)
     if b is None:
-        raise HTTPException(404, "branch non trovato")
+        raise HTTPException(404, "branch not found")
     p = b.project
     need(actor, p, b.stage)
     rt = get_runtime()
     cname = names.container(p.name, b.name)
     if rt.status(cname) != "running":
-        raise HTTPException(409, "l'istanza Odoo non è in esecuzione")
+        raise HTTPException(409, "the Odoo instance is not running")
     base = names.url(p.name, b.name, b.stage)
     host = urlsplit(base).hostname or ""
     if not await cert_ready(host):
@@ -478,11 +478,11 @@ async def connect(bid: int, tasks: BackgroundTasks, data: ConnectIn | None = Non
     else:
         code, out, got = await make_session(p, b, want)
         if got.get("FORGIA_ERROR") == "noadmin":
-            raise HTTPException(409, "nel database non c'è un utente amministratore attivo")
+            raise HTTPException(409, "the database has no active administrator user")
         if got.get("FORGIA_ERROR") == "nouser":
-            raise HTTPException(404, "nel database non c'è un utente attivo con questo login")
+            raise HTTPException(404, "the database has no active user with this login")
         if not got.get("FORGIA_SID"):
-            raise HTTPException(502, ("accesso come utente non riuscito: " if want else "accesso come amministratore non riuscito: ") + (out.strip().splitlines() or ["?"])[-1][:200])
+            raise HTTPException(502, ("sign-in as the user failed: " if want else "admin sign-in failed: ") + (out.strip().splitlines() or ["?"])[-1][:200])
         sid, login = got["FORGIA_SID"], got.get("FORGIA_LOGIN", "")
     tasks.add_task(warm, b.id, want)   # the next Open is immediate
     ticket = issue_ticket(sid, host)
@@ -496,7 +496,7 @@ async def connect_warm(bid: int, tasks: BackgroundTasks, actor: Actor = Depends(
     """The console shows the branch: get the administrator's session ready in the background."""
     b = s.get(Branch, bid)
     if b is None:
-        raise HTTPException(404, "branch non trovato")
+        raise HTTPException(404, "branch not found")
     need(actor, b.project, b.stage)
     ready = (b.id, "") in _spares
     if not ready and get_runtime().status(names.container(b.project.name, b.name)) == "running":
@@ -551,7 +551,7 @@ def _public_out(b: Branch) -> dict:
 def _admin_branch(s: Session, bid: int, actor: Actor) -> Branch:
     b = s.get(Branch, bid)
     if b is None:
-        raise HTTPException(404, "branch non trovato")
+        raise HTTPException(404, "branch not found")
     need(actor, b.project, admin=True)
     return b
 
@@ -567,7 +567,7 @@ async def public_set(bid: int, data: PublicIn, tasks: BackgroundTasks, actor: Ac
     """Turn the branch's public link on or off (project Admins). Production is never public."""
     b = _admin_branch(s, bid, actor)
     if data.enabled and b.stage == "prod":
-        raise HTTPException(409, "il link pubblico non è disponibile per la produzione: usa un branch di staging o di sviluppo")
+        raise HTTPException(409, "the public link is not available for production: use a staging or development branch")
     if data.enabled:
         if data.new_link or not b.public_token:
             b.public_token = secrets.token_urlsafe(24)

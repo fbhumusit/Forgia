@@ -33,7 +33,7 @@ log = logging.getLogger("forgia")
 def _get(s: Session, model, id_: int):
     obj = s.get(model, id_)
     if obj is None:
-        raise HTTPException(404, f"{model.__name__} {id_} non trovato")
+        raise HTTPException(404, f"{model.__name__} {id_} not found")
     return obj
 
 
@@ -117,12 +117,12 @@ def list_projects(actor: Actor = Depends(current_actor), s: Session = Depends(ge
 async def create_project(data: ProjectCreate, actor: Actor = Depends(require_admin),
                          s: Session = Depends(get_session)):
     if s.scalar(select(Project).where(Project.name == data.name)):
-        raise HTTPException(409, "nome già in uso")
+        raise HTTPException(409, "name already in use")
     made = None
     if data.create_repo:
         # the repository is created on GitHub first: if that fails, nothing is saved
         if not data.repo or not data.git_token:
-            raise HTTPException(400, "per creare il repository servono il nome owner/nome e un token GitHub")
+            raise HTTPException(400, "to create the repository, owner/name and a GitHub token are needed")
         from . import github
         try:
             made = await github.create_repo(data.git_token, data.repo, data.repo_private, data.production_branch,
@@ -143,7 +143,7 @@ async def create_project(data: ProjectCreate, actor: Actor = Depends(require_adm
             code = 0
         audit(actor, "project.repo_create", p.name, f"{p.repo} ({'privato' if made['private'] else 'pubblico'}), "
               f"webhook {'ok' if code in (200, 201) else 'non creato'}")
-    builder.queue_build(s, b, "create", message="creazione istanza")
+    builder.queue_build(s, b, "create", message="instance creation")
     s.refresh(p)
     audit(actor, "project.create", p.name, f"Odoo {p.odoo_version} {p.edition}")
     return project_out(p)
@@ -183,11 +183,11 @@ async def test_offsite(pid: int, data: OffsiteIn | None = None, actor: Actor = D
     if data is not None:
         cfgs = backups.merge_destinations(p.offsite, [data.model_dump()])
         if not cfgs:
-            return {"ok": False, "message": "nessuna destinazione configurata", "results": []}
+            return {"ok": False, "message": "no destination configured", "results": []}
     else:
         cfgs = backups.destinations(p.offsite)
         if not cfgs:
-            return {"ok": False, "message": "nessuna destinazione configurata", "results": []}
+            return {"ok": False, "message": "no destination configured", "results": []}
     results = []
     for cfg in cfgs:
         ok, msg = await backups.test_offsite(cfg)
@@ -196,7 +196,7 @@ async def test_offsite(pid: int, data: OffsiteIn | None = None, actor: Actor = D
     if len(results) == 1:
         return {"ok": first["ok"], "message": first["message"], "results": results}
     bad = [r for r in results if not r["ok"]]
-    return {"ok": not bad, "message": "Connessione riuscita" if not bad else "; ".join(
+    return {"ok": not bad, "message": "Connection successful" if not bad else "; ".join(
         f"{r['name']}: {r['message']}" for r in bad), "results": results}
 
 
@@ -207,7 +207,7 @@ async def delete_project(pid: int, confirm: str = "", with_backups: bool = False
     `confirm` must repeat the project name. With `with_backups` its backups go too."""
     p = _get(s, Project, pid)
     if confirm != p.name:
-        raise HTTPException(400, "per eliminare il progetto scrivi esattamente il suo nome")
+        raise HTTPException(400, "to delete the project, type its exact name")
     pname, branches, branch_ids = p.name, [b.name for b in p.branches], [b.id for b in p.branches]
     await builder.stop_builds(branch_ids)
     s.expire_all()
@@ -264,14 +264,14 @@ def set_member(pid: int, uid: int, data: MemberIn, actor: Actor = Depends(curren
     p = _get(s, Project, pid)
     need(actor, p, admin=True)
     if data.role not in ROLES:
-        raise HTTPException(422, "ruolo non valido")
+        raise HTTPException(422, "invalid role")
     u = s.get(User, uid)
     if u is None:
-        raise HTTPException(404, "utente non trovato")
+        raise HTTPException(404, "user not found")
     if u.role == "admin":
-        raise HTTPException(400, "gli Admin di Forgia vedono gia' tutti i progetti")
+        raise HTTPException(400, "Forgia Admins already see every project")
     if uid == actor.user_id:
-        raise HTTPException(400, "non puoi cambiare il tuo ruolo nel progetto")
+        raise HTTPException(400, "you cannot change your own role in the project")
     m = s.scalar(select(ProjectMember).where(ProjectMember.project_id == pid, ProjectMember.user_id == uid))
     old = m.role if m else None
     if m is None:
@@ -290,9 +290,9 @@ def remove_member(pid: int, uid: int, actor: Actor = Depends(current_actor), s: 
     need(actor, p, admin=True)
     m = s.scalar(select(ProjectMember).where(ProjectMember.project_id == pid, ProjectMember.user_id == uid))
     if m is None:
-        raise HTTPException(404, "collaboratore non trovato")
+        raise HTTPException(404, "collaborator not found")
     if uid == actor.user_id:
-        raise HTTPException(400, "non puoi toglierti da solo dal progetto")
+        raise HTTPException(400, "you cannot remove yourself from the project")
     u = s.get(User, uid)
     s.delete(m)
     s.commit()
@@ -306,11 +306,11 @@ async def create_branch(pid: int, data: BranchCreate, actor: Actor = Depends(cur
     p = _get(s, Project, pid)
     need(actor, p, data.stage)
     if any(b.name == data.name for b in p.branches):
-        raise HTTPException(409, "branch già presente")
+        raise HTTPException(409, "branch already exists")
     b = Branch(project_id=p.id, name=data.name, stage=data.stage)
     s.add(b)
     s.commit()
-    builder.queue_build(s, b, "create", message="nuovo branch")
+    builder.queue_build(s, b, "create", message="new branch")
     s.refresh(b)
     audit(actor, "branch.create", f"{p.name}/{b.name}", b.stage)
     return branch_out(b)
@@ -324,7 +324,7 @@ async def update_branch(bid: int, data: BranchUpdate, actor: Actor = Depends(cur
     if data.stage:
         need(actor, b.project, data.stage)
     if data.stage and (data.stage == "prod") != (b.stage == "prod"):
-        raise HTTPException(400, "la produzione non si sposta: unisci il branch con /merge")
+        raise HTTPException(400, "production cannot be moved: merge the branch with /merge")
     if data.stage and data.stage != b.stage:
         b.stage = data.stage
         # the editor's address follows the stage: it is opened again from the console
@@ -341,7 +341,7 @@ async def update_branch(bid: int, data: BranchUpdate, actor: Actor = Depends(cur
         b.auto_restart = data.auto_restart    
     if data.dev_db is not None and data.dev_db != (b.dev_db or "new"):
         if b.stage != "dev":
-            raise HTTPException(400, "la scelta del database vale solo per i branch di sviluppo")
+            raise HTTPException(400, "the database choice applies only to development branches")
         if data.dev_db == "prod":
             need(actor, b.project, "prod")  # the copy carries production's data
             b.refresh_from_prod = True      # the next build makes the copy
@@ -350,19 +350,19 @@ async def update_branch(bid: int, data: BranchUpdate, actor: Actor = Depends(cur
         if getattr(data, k) is not None:
             setattr(b, k, getattr(data, k))
     if b.install_mode == "list" and not (b.install_modules or "").strip():
-        raise HTTPException(400, "scrivi almeno un modulo da installare")
+        raise HTTPException(400, "type at least one module to install")
     from . import odoo
     version_changed = None
     if data.odoo_version is not None or data.pin_odoo is not None:
         if b.stage != "dev":
-            raise HTTPException(400, "versione e revisione di Odoo si scelgono solo sui branch di sviluppo")
+            raise HTTPException(400, "Odoo version and revision can only be chosen on development branches")
     if data.odoo_version is not None:
         before = odoo.branch_version(b.project, b)
         b.odoo_version = "" if data.odoo_version == b.project.odoo_version else data.odoo_version
         after = odoo.branch_version(b.project, b)
         if after != before:
             if builder.busy(b.id):
-                raise HTTPException(409, "c'e' una build in corso su questo branch: aspetta che finisca")
+                raise HTTPException(409, "a build is running on this branch: wait until it finishes")
             version_changed = after
             b.pin_image, b.pin_enterprise, b.pinned_at = "", "", None
     if data.pin_odoo is False:
@@ -373,7 +373,7 @@ async def update_branch(bid: int, data: BranchUpdate, actor: Actor = Depends(cur
     slow_changed = data.slow_ms is not None and data.slow_ms != (b.slow_ms or 0)
     if slow_changed:
         if 0 < data.slow_ms < 50:
-            raise HTTPException(400, "soglia delle query lente troppo bassa: almeno 50 ms")
+            raise HTTPException(400, "slow query threshold too low: at least 50 ms")
         b.slow_ms = data.slow_ms
     relabel = False
     if data.domains is not None and data.domains != names.domain_list(b.domains):
@@ -400,7 +400,7 @@ async def update_branch(bid: int, data: BranchUpdate, actor: Actor = Depends(cur
           ", ".join(f"{k}={v}" for k, v in data.model_dump(exclude_unset=True).items()))
     if version_changed:
         # a database cannot run on another Odoo version: the branch starts again from an empty one
-        builder.queue_build(s, b, "reset", message=f"Odoo {version_changed}: database ricreato da zero",
+        builder.queue_build(s, b, "reset", message=f"Odoo {version_changed}: database recreated from scratch",
                             reset_db=True)
         s.refresh(b)
     return branch_out(b)
@@ -419,7 +419,7 @@ def _pin(p: Project, b: Branch) -> tuple[str, str]:
         tag = f"forgia-odoo-pin:{version}-{iid.split(':')[-1][:12]}"
         rt.tag_image(ref, tag)
     except Exception as e:  # noqa: BLE001
-        raise HTTPException(502, f"immagine di Odoo {version} non disponibile: {e}")
+        raise HTTPException(502, f"Odoo {version} image not available: {e}")
     ent = ""
     if p.edition == "enterprise" and settings.enterprise_dir:
         cur = Path(settings.enterprise_dir) / version
@@ -457,11 +457,11 @@ def _check_domains(s: Session, b: Branch, domains: list[str]) -> None:
     base = settings.base_domain.lower()
     for d in domains:
         if d == base or d.endswith("." + base):
-            raise HTTPException(400, f"{d} e' un indirizzo di Forgia: usa un dominio tuo")
+            raise HTTPException(400, f"{d} is a Forgia address: use a domain of your own")
     for other in s.scalars(select(Branch).where(Branch.id != b.id, Branch.domains != "")):
         taken = set(names.domain_list(other.domains)) & set(domains)
         if taken:
-            raise HTTPException(409, f"il dominio {sorted(taken)[0]} e' gia' usato da un altro branch")
+            raise HTTPException(409, f"the domain {sorted(taken)[0]} is already used by another branch")
 
 
 @router.delete("/branches/{bid}", status_code=204)
@@ -469,7 +469,7 @@ async def delete_branch(bid: int, actor: Actor = Depends(current_actor), s: Sess
     b = _get(s, Branch, bid)
     need(actor, b.project, b.stage)
     if b.stage == "prod":
-        raise HTTPException(400, "il branch di produzione non si elimina")
+        raise HTTPException(400, "the production branch cannot be deleted")
     pname, bname = b.project.name, b.name
     # a build still running would recreate the database or the container after the deletion
     await builder.stop_builds([b.id])
@@ -488,23 +488,23 @@ async def rename_branch(bid: int, data: BranchRename, actor: Actor = Depends(cur
     need(actor, b.project, b.stage)
     new = data.name.strip()
     if new == b.name:
-        raise HTTPException(400, "il nome e' gia' questo")
+        raise HTTPException(400, "the branch already has this name")
     if ".." in new or new.endswith((".lock", "/", ".")):
-        raise HTTPException(422, "nome di branch non valido")
+        raise HTTPException(422, "invalid branch name")
     if builder.busy(b.id):
-        raise HTTPException(409, "c'e' una build in corso su questo branch: aspetta che finisca")
+        raise HTTPException(409, "a build is running on this branch: wait until it finishes")
     other = next((x for x in b.project.branches if x.name == new), None)
     if other is not None:
         if other.stage == "prod" or not data.replace:
-            raise HTTPException(409, f"esiste gia' un branch {new} in Forgia"
-                                     + ("" if other.stage == "prod" else ": confermi di sostituirlo?"))
+            raise HTTPException(409, f"a branch {new} already exists in Forgia"
+                                     + ("" if other.stage == "prod" else ": replace it?"))
         pname = b.project.name
         await builder.stop_builds([other.id])
         s.delete(s.get(Branch, other.id))
         s.commit()
         await destroy_branch(pname, new)
         s.refresh(b)
-    bd = Build(branch_id=b.id, message=f"rinomina {b.name} -> {new}"[:300], trigger="rename")
+    bd = Build(branch_id=b.id, message=f"rename {b.name} -> {new}"[:300], trigger="rename")
     s.add(bd)
     s.commit()
     audit(actor, "branch.rename", f"{b.project.name}/{b.name}", new)
@@ -532,10 +532,10 @@ async def webhook_ping(pid: int, data: HookIn, actor: Actor = Depends(current_ac
     p = _get(s, Project, pid)
     need(actor, p, admin=True)
     if not p.repo or not p.git_token or not data.hook_id:
-        raise HTTPException(400, "serve il webhook di Forgia su GitHub e un token del progetto")
+        raise HTTPException(400, "Forgia's webhook on GitHub and a project token are needed")
     code = await github.ping(p, data.hook_id)
     if code != 204 and not (settings.runtime == "fake" and code < 300):
-        raise HTTPException(502, f"GitHub non ha mandato il ping (risposta {code})")
+        raise HTTPException(502, f"GitHub did not send the ping (response {code})")
     audit(actor, "project.webhook_ping", p.name)
     return {"ok": True}
 
@@ -548,11 +548,10 @@ async def webhook_fix(pid: int, data: HookIn, actor: Actor = Depends(current_act
     p = _get(s, Project, pid)
     need(actor, p, admin=True)
     if not p.repo or not p.git_token:
-        raise HTTPException(400, "serve il webhook di Forgia su GitHub e un token del progetto")
+        raise HTTPException(400, "Forgia's webhook on GitHub and a project token are needed")
     code, _ = await github.fix(p, data.hook_id)
     if code not in (200, 201):
-        raise HTTPException(502, f"GitHub ha rifiutato la modifica (risposta {code}): il token deve avere "
-                                 "il permesso 'Webhooks: read and write'")
+        raise HTTPException(502, f"GitHub refused the change (response {code}): the token needs the 'Webhooks: read and write' permission")
     audit(actor, "project.webhook_fix", p.name, f"hook {data.hook_id or 'nuovo'}")
     return await github.check(p)
 
@@ -566,13 +565,13 @@ async def merge_into_production(bid: int, actor: Actor = Depends(current_actor),
     need(actor, p, admin=True)
     prod = next((x for x in p.branches if x.stage == "prod"), None)
     if b.stage == "prod" or prod is None:
-        raise HTTPException(400, "serve un branch diverso dalla produzione")
+        raise HTTPException(400, "a branch other than production is needed")
     if not p.repo:
-        raise HTTPException(400, "il progetto non ha un repository")
+        raise HTTPException(400, "the project has no repository")
     sha = None
     if settings.runtime != "fake":
         if not p.git_token:
-            raise HTTPException(400, "serve un token GitHub con permesso di scrittura")
+            raise HTTPException(400, "a GitHub token with write permission is needed")
         import httpx
 
         async with httpx.AsyncClient(timeout=30) as c:
@@ -582,11 +581,11 @@ async def merge_into_production(bid: int, actor: Actor = Depends(current_actor),
                              json={"base": prod.name, "head": b.name,
                                    "commit_message": f"Merge {b.name} in {prod.name} (Forgia)"})
         if r.status_code == 409:
-            raise HTTPException(409, "conflitto di merge: risolvilo su GitHub")
+            raise HTTPException(409, "merge conflict: resolve it on GitHub")
         if r.status_code not in (201, 204):
-            raise HTTPException(502, f"GitHub ha risposto {r.status_code}: {r.text[:200]}")
+            raise HTTPException(502, f"GitHub answered {r.status_code}: {r.text[:200]}")
         sha = r.json()["sha"] if r.status_code == 201 else None
-    bd = builder.queue_build(s, prod, "merge", commit=sha, message=f"merge di {b.name}")
+    bd = builder.queue_build(s, prod, "merge", commit=sha, message=f"merge of {b.name}")
     audit(actor, "branch.merge", f"{p.name}/{b.name}", f"-> {prod.name}")
     return BuildOut.model_validate(bd)
 
@@ -602,7 +601,7 @@ def list_builds(bid: int, limit: int = 30, actor: Actor = Depends(current_actor)
 async def rebuild(bid: int, actor: Actor = Depends(current_actor), s: Session = Depends(get_session)):
     b = _get(s, Branch, bid)
     need(actor, b.project, b.stage)
-    bd = builder.queue_build(s, b, "manual", message="ricostruzione manuale")
+    bd = builder.queue_build(s, b, "manual", message="manual rebuild")
     audit(actor, "branch.rebuild", f"{b.project.name}/{b.name}")
     return BuildOut.model_validate(bd)
 
@@ -612,7 +611,7 @@ async def reset_database(bid: int, actor: Actor = Depends(current_actor), s: Ses
     """Drop the branch database (production: after a backup) and rebuild it from scratch."""
     b = _get(s, Branch, bid)
     need(actor, b.project, b.stage)
-    bd = builder.queue_build(s, b, "reset", message="database ricreato da zero", reset_db=True)
+    bd = builder.queue_build(s, b, "reset", message="database recreated from scratch", reset_db=True)
     audit(actor, "branch.reset", f"{b.project.name}/{b.name}")
     return BuildOut.model_validate(bd)
 
@@ -631,17 +630,16 @@ async def upgrade_database(bid: int, data: UpgradeIn, actor: Actor = Depends(cur
     need(actor, b.project, b.stage)
     need(actor, b.project, "prod")  # the copy carries production's data
     if b.stage != "dev":
-        raise HTTPException(400, "la migrazione si prova su un branch di sviluppo")
+        raise HTTPException(400, "the migration is tried on a development branch")
     target = odoo.branch_version(b.project, b)
     if _version_key(target) <= _version_key(b.project.odoo_version):
-        raise HTTPException(400, "scegli prima per questo branch una versione di Odoo piu' recente "
-                                 "di quella della produzione")
+        raise HTTPException(400, "first choose for this branch an Odoo version newer than production's")
     prod = next((x for x in b.project.branches if x.stage == "prod"), None)
     if not prod or not await asyncio.to_thread(get_runtime().db_exists, names.db_name(b.project.name, prod.name)):
-        raise HTTPException(400, "il database di produzione non c'e': niente da migrare")
+        raise HTTPException(400, "the production database is not there: nothing to migrate")
     if builder.busy(b.id):
-        raise HTTPException(409, "c'e' una build in corso su questo branch: aspetta che finisca")
-    bd = builder.queue_build(s, b, "upgrade", message=f"migrazione di {prod.name} a Odoo {target}",
+        raise HTTPException(409, "a build is running on this branch: wait until it finishes")
+    bd = builder.queue_build(s, b, "upgrade", message=f"migration of {prod.name} to Odoo {target}",
                              upgrade_contract=data.contract.strip())
     audit(actor, "branch.upgrade", f"{b.project.name}/{b.name}", f"Odoo {target}")
     return BuildOut.model_validate(bd)
@@ -659,32 +657,31 @@ async def upgrade_production(bid: int, data: UpgradeProdIn, actor: Actor = Depen
     need(actor, p, admin=True)
     target = odoo.branch_version(p, b)
     if b.stage != "dev" or not b.upgraded_db or _version_key(target) <= _version_key(p.odoo_version):
-        raise HTTPException(400, "serve un branch di sviluppo con la prova della migrazione su una versione più recente")
+        raise HTTPException(400, "a development branch with the test upgrade on a newer version is needed")
     builds = s.scalars(select(Build).where(Build.branch_id == b.id).order_by(Build.id.desc())).all()
     tried = next((x for x in builds if x.trigger == "upgrade"), None)
     last = builds[0] if builds else None
     if not tried or tried.status not in ("success", "warning") or not last or last.status not in ("success", "warning"):
-        raise HTTPException(409, "la prova della migrazione e l'ultima build di questo branch devono essere riuscite")
+        raise HTTPException(409, "the test upgrade and this branch's last build must have succeeded")
     if data.confirm.strip() != p.name:
-        raise HTTPException(400, "per confermare scrivi il nome del progetto")
+        raise HTTPException(400, "to confirm, type the project name")
     prod = next((x for x in p.branches if x.stage == "prod"), None)
     if not prod or not await asyncio.to_thread(get_runtime().db_exists, names.db_name(p.name, prod.name)):
-        raise HTTPException(400, "il database di produzione non c'e': niente da migrare")
+        raise HTTPException(400, "the production database is not there: nothing to migrate")
     if builder.busy(prod.id) or builder.busy(b.id):
-        raise HTTPException(409, "c'e' una build in corso: aspetta che finisca")
+        raise HTTPException(409, "a build is running: wait until it finishes")
     sha = last.commit or None
     if p.repo:
         if not p.git_token:
-            raise HTTPException(400, "serve un token GitHub con permesso di scrittura")
+            raise HTTPException(400, "a GitHub token with write permission is needed")
         code, cmp = await github.call(p.git_token, "GET", f"/repos/{p.repo}/compare/{prod.name}...{sha}")
         state = cmp.get("status") if isinstance(cmp, dict) else None
         if settings.runtime != "fake" or state:
             if code != 200:
-                raise HTTPException(502, f"GitHub ha risposto {code} al confronto dei branch")
+                raise HTTPException(502, f"GitHub answered {code} to the branch comparison")
             if state not in ("ahead", "identical"):
-                raise HTTPException(409, "il branch provato non contiene tutti i commit della produzione: "
-                                         "unisci prima la produzione nel branch e rifai la prova")
-    bd = builder.queue_build(s, prod, "upgrade-prod", commit=sha, message=f"migrazione della produzione a Odoo {target}",
+                raise HTTPException(409, "the tested branch does not contain all of production's commits: merge production into the branch first and test again")
+    bd = builder.queue_build(s, prod, "upgrade-prod", commit=sha, message=f"production upgrade to Odoo {target}",
                              upgrade_contract=data.contract.strip(), upgrade_target=target)
     audit(actor, "project.upgrade", p.name, f"Odoo {p.odoo_version} -> {target} ({b.name})")
     return BuildOut.model_validate(bd)
@@ -699,7 +696,7 @@ def upgrade_report(build_id: int, actor: Actor = Depends(current_actor), s: Sess
     need(actor, bd.branch.project, bd.branch.stage)
     path = upgrade.report_path(bd.branch.project.name, bd.id) if bd.trigger in ("upgrade", "upgrade-prod") else None
     if not path:
-        raise HTTPException(404, "rapporto della migrazione non trovato")
+        raise HTTPException(404, "migration report not found")
     return FileResponse(path, filename=f"{bd.branch.project.name}-upgrade-{bd.id}.html", media_type="text/html")
 
 
@@ -708,10 +705,10 @@ IMPORT_NAME = re.compile(r"^[\w.-]+\.zip$")
 
 def _import_file(name: str):
     if not IMPORT_NAME.match(name) or name.startswith("."):
-        raise HTTPException(400, "nome di file non valido")
+        raise HTTPException(400, "invalid file name")
     path = builder.imports_dir() / name
     if not path.is_file():
-        raise HTTPException(404, "file non trovato: caricalo prima con importa-odoosh.cmd")
+        raise HTTPException(404, "file not found: upload it first")
     return path
 
 
@@ -747,7 +744,7 @@ class UploadStart(BaseModel):
 
 def _part(uid: str):
     if not UPLOAD_ID.match(uid):
-        raise HTTPException(400, "caricamento non valido")
+        raise HTTPException(400, "invalid upload")
     return builder.imports_dir() / f".upload-{uid}.part"
 
 
@@ -757,7 +754,7 @@ def upload_start(data: UploadStart):
     import hashlib
     import time
     if not data.name.lower().endswith(".zip"):
-        raise HTTPException(400, "serve lo zip scaricato da Odoo.sh")
+        raise HTTPException(400, "the zip downloaded from Odoo.sh is needed")
     d = builder.imports_dir()
     d.mkdir(parents=True, exist_ok=True)
     for old in d.glob(".upload-*.part"):  # abandoned uploads
@@ -771,8 +768,7 @@ def upload_start(data: UploadStart):
         received = 0
     free = shutil.disk_usage(d).free
     if data.size - received > free - 512 * 1024**2:
-        raise HTTPException(507, f"spazio insufficiente sul server: liberi {free / 1024**3:.1f} GB, "
-                                 f"il file e' {data.size / 1024**3:.1f} GB")
+        raise HTTPException(507, f"not enough space on the server: {free / 1024**3:.1f} GB free, the file is {data.size / 1024**3:.1f} GB")
     return {"id": uid, "received": received, "free_bytes": free}
 
 
@@ -794,16 +790,16 @@ def upload_finish(uid: str, actor: Actor = Depends(require_admin)):
     from datetime import datetime as dt
     part = _part(uid)
     if not part.exists():
-        raise HTTPException(404, "caricamento non trovato")
+        raise HTTPException(404, "upload not found")
     try:
         with zipfile.ZipFile(part) as z:
             names = z.namelist()
     except zipfile.BadZipFile:
         part.unlink()
-        raise HTTPException(400, "il file non e' uno zip valido (caricamento incompleto?)") from None
+        raise HTTPException(400, "the file is not a valid zip (incomplete upload?)") from None
     if not any(n.rsplit("/", 1)[-1] == "dump.sql" or n.endswith(".dump") for n in names):
         part.unlink()
-        raise HTTPException(400, "nello zip non c'e' dump.sql: serve un backup scaricato da Odoo.sh")
+        raise HTTPException(400, "there is no dump.sql in the zip: a backup downloaded from Odoo.sh is needed")
     name = f"odoosh-{dt.now():%Y%m%d-%H%M%S}.zip"
     part.rename(builder.imports_dir() / name)
     audit(actor, "import.upload", name)
@@ -821,7 +817,7 @@ async def import_odoosh(bid: int, data: ImportIn, actor: Actor = Depends(require
     """Replace the branch database and files with an Odoo.sh backup (always neutralized)."""
     b = _get(s, Branch, bid)
     _import_file(data.file)
-    bd = builder.queue_build(s, b, "import", message=f"importazione da Odoo.sh ({data.file})",
+    bd = builder.queue_build(s, b, "import", message=f"import from Odoo.sh ({data.file})",
                              import_file=data.file, delete_import=data.delete_after)
     audit(actor, "branch.import", f"{b.project.name}/{b.name}", data.file)
     return BuildOut.model_validate(bd)
@@ -911,10 +907,10 @@ async def create_backup(pid: int, data: BackupCreate | None = None, actor: Actor
     bid = data.branch_id if data else None
     b = _get(s, Branch, bid) if bid else next((x for x in p.branches if x.stage == "prod"), None)
     if b is None or b.project_id != p.id:
-        raise HTTPException(400, "branch non valido")
+        raise HTTPException(400, "invalid branch")
     need(actor, p, b.stage)
     if backups.busy(p.id, b.name):
-        raise HTTPException(409, "backup gia' in corso su questo branch")
+        raise HTTPException(409, "a backup is already running on this branch")
     try:
         backup_id = await backups.backup(p.id, p.name, b.name, "manual")
     except RuntimeError as e:
@@ -930,15 +926,15 @@ async def restore_backup(backup_id: int, data: RestoreIn | None = None, actor: A
     bk = _get(s, Backup, backup_id)
     need(actor, bk.project, _backup_stage(bk))  # the data of the backup...
     if bk.status != "done":
-        raise HTTPException(400, "backup non completo")
+        raise HTTPException(400, "backup not complete")
     if data and data.branch_id:
         target = _get(s, Branch, data.branch_id)
     else:
         target = next((x for x in bk.project.branches if x.name == bk.branch_name), None)
     if target is None or target.project_id != bk.project_id:
-        raise HTTPException(400, "branch di destinazione non valido")
+        raise HTTPException(400, "invalid target branch")
     need(actor, bk.project, target.stage)  # ...and the branch it goes into
-    bd = builder.queue_build(s, target, "restore", message=f"ripristino backup {bk.id}",
+    bd = builder.queue_build(s, target, "restore", message=f"restore of backup {bk.id}",
                              restore_backup_id=bk.id)
     audit(actor, "backup.restore", f"{bk.project.name}/{target.name}", f"backup {bk.id} ({bk.branch_name})")
     return BuildOut.model_validate(bd)
@@ -953,13 +949,13 @@ def download_backup(backup_id: int, part: str = "db", actor: Actor = Depends(cur
     bk = _get(s, Backup, backup_id)
     need(actor, bk.project, _backup_stage(bk))
     if bk.status != "done":
-        raise HTTPException(400, "backup non completo")
+        raise HTTPException(400, "backup not complete")
     ext = {"db": ".dump", "files": ".tgz"}.get(part)
     if not ext:
-        raise HTTPException(400, "part deve essere db o files")
+        raise HTTPException(400, "part must be db or files")
     path = names.backups_dir() / (bk.rel_path + ext)
     if not path.is_file():
-        raise HTTPException(404, "file del backup non trovato sul server")
+        raise HTTPException(404, "backup file not found on the server")
     audit(actor, "backup.download", f"{bk.project.name}/{bk.branch_name}", f"backup {bk.id} {part}")
     return FileResponse(path, filename=f"{bk.project.name}-{names.slug(bk.branch_name)}-{bk.id}{ext}",
                         media_type="application/octet-stream")

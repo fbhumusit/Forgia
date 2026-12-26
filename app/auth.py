@@ -118,7 +118,7 @@ def actor_from_token(token: str | None, ip: str = "") -> Actor | None:
 def require_token(request: Request, cred: HTTPAuthorizationCredentials | None = Depends(_bearer)) -> Actor:
     actor = actor_from_token(cred.credentials if cred else None, _ip(request))
     if actor is None:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "token mancante o non valido",
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "missing or invalid token",
                             headers={"WWW-Authenticate": "Bearer"})
     request.state.actor = actor
     return actor
@@ -129,7 +129,7 @@ current_actor = require_token
 
 def require_admin(actor: Actor = Depends(require_token)) -> Actor:
     if actor.role != "admin":
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "serve il ruolo Admin")
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "the Admin role is required")
     return actor
 
 
@@ -164,11 +164,11 @@ def need(actor: Actor, project: Project, stage: str | None = None, admin: bool =
     A project the actor does not collaborate on answers 404, as if it did not exist."""
     role = project_role(actor, project.id)
     if role is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "progetto non trovato")
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "project not found")
     if admin and role != "admin":
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "serve il ruolo Admin del progetto")
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "the project's Admin role is required")
     if stage is not None and not stage_allowed(role, stage):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "il tuo ruolo non permette questa operazione su questo branch")
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "your role does not allow this on this branch")
     return role
 
 

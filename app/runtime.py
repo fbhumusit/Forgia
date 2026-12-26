@@ -642,13 +642,13 @@ class FakeRuntime:
 
     def rename_db(self, old: str, new: str) -> None:
         if old not in self.dbs:
-            raise RuntimeError(f"postgres: database {old} inesistente")
+            raise RuntimeError(f"postgres: database {old} does not exist")
         self.dbs.discard(old)
         self.dbs.add(new)
 
     def copy_db(self, src: str, dst: str) -> None:
         if src not in self.dbs:
-            raise RuntimeError(f"postgres: database {src} inesistente")
+            raise RuntimeError(f"postgres: database {src} does not exist")
         self.dbs.add(dst)
 
     def db_size(self, db: str) -> int:

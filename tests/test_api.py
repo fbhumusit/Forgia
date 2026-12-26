@@ -1330,7 +1330,7 @@ def test_update_community_rebuilds_dev_never_prod(c):
     assert v["last_enterprise"] == "" and v["last_trigger"] == "manual" and "New image" in v["last_log"]
     builds = c.get(f"/api/branches/{dev['id']}/builds", headers=H).json()
     assert len(builds) == count[dev["id"]] + 1 and builds[0]["trigger"] == "update"
-    assert builds[0]["message"] == "aggiornamento di Odoo 17.0"
+    assert builds[0]["message"] == "Odoo 17.0 update"
     wait_build(c, builds[0]["id"])
     for b in (prod, st):
         assert len(c.get(f"/api/branches/{b['id']}/builds", headers=H).json()) == count[b["id"]]
@@ -1508,7 +1508,7 @@ def test_mail_catcher(c, monkeypatch):
         raise httpx.ConnectError("no")
     monkeypatch.setattr(mailcatcher, "client", lambda: httpx.Client(transport=httpx.MockTransport(lambda r: down())))
     r = c.get(f"/api/branches/{dv['id']}/mails", headers=H)
-    assert r.status_code == 503 and r.json()["detail"] == "mail catcher non raggiungibile"
+    assert r.status_code == 503 and r.json()["detail"] == "mail catcher not reachable"
 
 
 def test_mail_catcher_admin_page(c):
@@ -1819,7 +1819,7 @@ def test_open_signs_in_as_odoo_admin(c, monkeypatch):
     # no admin in the database, or the container is stopped: clear errors
     connect._spares.clear()   # a session made ahead would answer instead
     monkeypatch.setattr(rt, "exec", lambda *a, **k: (0, "FORGIA_ERROR=noadmin\n"))
-    assert c.post(f"/api/branches/{dev['id']}/connect", headers=H).json()["detail"].startswith("nel database")
+    assert c.post(f"/api/branches/{dev['id']}/connect", headers=H).json()["detail"].startswith("the database has no active")
     rt.containers[names.container("connetti", "feat-c")] = "exited"
     assert c.post(f"/api/branches/{dev['id']}/connect", headers=H).status_code == 409
 
@@ -2224,7 +2224,7 @@ def test_open_as_another_odoo_user(c, monkeypatch):
     assert c.post(f"/api/branches/{dev['id']}/connect", headers=D).json()["login"] == "admin"
     assert "FORGIA_AS" not in seen[-1][1]
     r = c.post(f"/api/branches/{dev['id']}/connect", headers=D, json={"login": "nobody"})
-    assert r.status_code == 404 and r.json()["detail"].startswith("nel database non c'è un utente attivo")
+    assert r.status_code == 404 and r.json()["detail"].startswith("the database has no active user")
     ev = c.get("/api/audit?user=colla2", headers=H).json()
     assert any(e["action"] == "branch.connect" and e["detail"] == "Odoo: marc@ex.com" for e in ev)
 
@@ -2346,7 +2346,7 @@ def test_upgrade_database(c):
     wait_build(c, c.get(f"/api/branches/{br['id']}/builds", headers=H).json()[0]["id"])
     # refused: same version as production, staging/prod branches
     r = c.post(f"/api/branches/{br['id']}/upgrade", headers=H, json={})
-    assert r.status_code == 400 and "versione" in r.json()["detail"]
+    assert r.status_code == 400 and "version" in r.json()["detail"]
     assert c.post(f"/api/branches/{prod['id']}/upgrade", headers=H, json={}).status_code == 400
     out = c.patch(f"/api/branches/{br['id']}", headers=H, json={"odoo_version": "19.0"}).json()
     wait_build(c, out["last_build"]["id"])
@@ -2666,7 +2666,7 @@ def test_manual_assistant(c):
     assert s["enabled"] is False and s["model"] == assistant.DEFAULT_MODEL and s["manual"] is True
     assert c.get("/api/assistant", headers=H).json()["enabled"] is False
     r = c.post("/api/assistant/ask", headers=H, json={"question": "come faccio un backup?", "lang": "it"})
-    assert r.status_code == 400 and "fornitore" in r.json()["detail"]
+    assert r.status_code == 400 and "provider" in r.json()["detail"]
     assert c.post("/api/system/assistant/test", headers=H).status_code == 400
     assert c.put("/api/system/assistant", headers=H, json={"api_key": "bad key with spaces", "model": "x"}).status_code == 400
     assert c.put("/api/system/assistant", headers=H, json={"model": "bad model name"}).status_code == 422
@@ -2821,7 +2821,7 @@ def test_upgrade_production(c, monkeypatch):
     # the tested branch must contain production's commits
     github.FAKE[f"GET /repos/acme/upgp/compare/{prod['name']}...{tested}"] = (200, {"status": "diverged"})
     r = c.post(url, headers=H, json={"confirm": "upgp"})
-    assert r.status_code == 409 and "commit della produzione" in r.json()["detail"]
+    assert r.status_code == 409 and "production's commits" in r.json()["detail"]
     github.FAKE[f"GET /repos/acme/upgp/compare/{prod['name']}...{tested}"] = (200, {"status": "ahead"})
 
     # the service fails: production goes back as it was, GitHub untouched
@@ -3046,7 +3046,7 @@ def test_public_demo_link_for_clients(c, monkeypatch):
     assert c.get(f"/api/branches/{dev['id']}/public", headers=D).status_code == 403
     assert c.get(f"/api/branches/{dev['id']}/public", headers=H).json()["enabled"] is False
     r = c.put(f"/api/branches/{prod['id']}/public", headers=H, json={"enabled": True})
-    assert r.status_code == 409 and r.json()["detail"].startswith("il link pubblico non è disponibile")
+    assert r.status_code == 409 and r.json()["detail"].startswith("the public link is not available")
     r = c.put(f"/api/branches/{dev['id']}/public", headers=H, json={"enabled": True, "login": "demo@ex.com", "days": 7})
     assert r.status_code == 200, r.text
     out = r.json()
@@ -3148,9 +3148,9 @@ def test_project_creates_its_github_repository(c):
         github.FAKE["POST /user/repos"] = (422, {"message": "name already exists"})
         r = c.post("/api/projects", headers=H, json={"name": "doppio", "repo": "maria/doppio", "git_token": "tok",
                                                      "create_repo": True})
-        assert r.status_code == 409 and r.json()["detail"].startswith("su GitHub esiste già")
+        assert r.status_code == 409 and r.json()["detail"].startswith("a repository with this name already exists")
         r = c.post("/api/projects", headers=H, json={"name": "doppio", "repo": "maria/doppio", "create_repo": True})
-        assert r.status_code == 400 and r.json()["detail"].startswith("per creare il repository")
+        assert r.status_code == 400 and r.json()["detail"].startswith("to create the repository")
         github.FAKE["POST /user/repos"] = (403, {})
         r = c.post("/api/projects", headers=H, json={"name": "doppio", "repo": "maria/doppio", "git_token": "tok",
                                                      "create_repo": True})
@@ -3158,7 +3158,7 @@ def test_project_creates_its_github_repository(c):
         github.FAKE["GET /user"] = (401, {})
         r = c.post("/api/projects", headers=H, json={"name": "doppio", "repo": "maria/doppio", "git_token": "tok",
                                                      "create_repo": True})
-        assert r.status_code == 400 and r.json()["detail"] == "token GitHub non valido o scaduto"
+        assert r.status_code == 400 and r.json()["detail"] == "GitHub token not valid or expired"
         assert all(x["name"] != "doppio" for x in c.get("/api/projects", headers=H).json())
     finally:
         github.FAKE.clear()

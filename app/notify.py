@@ -233,7 +233,7 @@ class NotifyIn(BaseModel):
         found = recipients(v)
         bad = [x for x in found if not EMAIL_RE.match(x)]
         if bad:
-            raise ValueError("indirizzo email non valido: " + bad[0][:80])
+            raise ValueError("invalid email address: " + bad[0][:80])
         return ", ".join(found)
 
     @field_validator("sender")
@@ -241,7 +241,7 @@ class NotifyIn(BaseModel):
     def _sender(cls, v: str) -> str:
         addr = re.search(r"<([^>]+)>", v).group(1) if "<" in v and ">" in v else v
         if v and not EMAIL_RE.match(addr.strip()):
-            raise ValueError("indirizzo del mittente non valido")
+            raise ValueError("invalid sender address")
         return v
 
 
@@ -265,9 +265,9 @@ def get_settings():
 @router.put("")
 def put_settings(data: NotifyIn, actor: Actor = Depends(require_admin)):
     if data.enabled and not data.host:
-        raise HTTPException(400, "serve il server SMTP")
+        raise HTTPException(400, "the SMTP server is needed")
     if data.enabled and not recipients(data.recipients):
-        raise HTTPException(400, "serve almeno un destinatario")
+        raise HTTPException(400, "at least one recipient is needed")
     with SessionLocal() as s:
         row = _get(s)
         for k, v in data.model_dump(exclude={"password", "clear_password"}).items():
@@ -287,15 +287,15 @@ def put_settings(data: NotifyIn, actor: Actor = Depends(require_admin)):
 async def test_email(actor: Actor = Depends(require_admin)):
     cfg = await asyncio.to_thread(_snapshot)
     if not cfg or not cfg.get("host"):
-        raise HTTPException(400, "serve il server SMTP")
+        raise HTTPException(400, "the SMTP server is needed")
     to = recipients(cfg.get("recipients", ""))
     if not to:
-        raise HTTPException(400, "serve almeno un destinatario")
+        raise HTTPException(400, "at least one recipient is needed")
     subject, body = compose(cfg, "test")
     try:
         await asyncio.to_thread(_smtp_send, cfg, to, subject, body)
     except Exception as e:  # noqa: BLE001 - shown to the Admin as it is
         audit(actor, "notify.test", "", f"non riuscita: {e}"[:500])
-        return {"ok": False, "message": f"invio non riuscito: {str(e)[:300]}"}
+        return {"ok": False, "message": f"sending failed: {str(e)[:300]}"}
     audit(actor, "notify.test", "", ", ".join(to)[:500])
-    return {"ok": True, "message": "email di prova inviata"}
+    return {"ok": True, "message": "test email sent"}

@@ -30,14 +30,14 @@ async def github(request: Request, x_hub_signature_256: str | None = Header(None
         payload = json.loads(body)
         repo = payload["repository"]["full_name"]
     except (ValueError, KeyError) as e:
-        raise HTTPException(400, "payload non valido") from e
+        raise HTTPException(400, "invalid payload") from e
 
     results, skipped = [], []
     with SessionLocal() as s:
         projects = s.scalars(select(Project).where(func.lower(Project.repo) == repo.lower())).all()
         projects = [p for p in projects if _signed(p.webhook_secret, body, x_hub_signature_256)]
         if not projects:
-            raise HTTPException(403, "firma non valida o repository sconosciuto")
+            raise HTTPException(403, "invalid signature or unknown repository")
         for p in projects:  # for the webhook check in the project settings
             p.webhook_last_at, p.webhook_last_event = utcnow(), x_github_event[:40]
         s.commit()

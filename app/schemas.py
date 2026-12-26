@@ -21,7 +21,7 @@ def normalize_repo(v: str | None) -> str | None:
         if v.lower().startswith(prefix):
             v = v[len(prefix):]
     if v.count("/") != 1 or not all(v.split("/")):
-        raise ValueError("formato atteso: owner/name, per esempio Bardinish/psbe-bardini")
+        raise ValueError("expected format: owner/name, for example Bardinish/psbe-bardini")
     return v
 
 
@@ -47,9 +47,9 @@ class ProjectCreate(BaseModel):
     @classmethod
     def _name(cls, v: str) -> str:
         if not PROJECT_RE.match(v):
-            raise ValueError("3-40 caratteri: minuscole, numeri e trattini, inizia con una lettera")
+            raise ValueError("3-40 characters: lowercase letters, digits and hyphens, starts with a letter")
         if v in ("console", "www", "api", "traefik"):
-            raise ValueError("nome riservato")
+            raise ValueError("reserved name")
         return v
 
     @field_validator("repo")
@@ -202,13 +202,13 @@ class BranchUpdate(BaseModel):
         out: list[str] = []
         for d in domain_list(",".join(v)):
             if d.startswith(("http://", "https://")) or "/" in d or ":" in d:
-                raise ValueError("scrivi solo il nome del dominio, senza https:// e senza percorso")
+                raise ValueError("type only the domain name, without https:// and without a path")
             if not DOMAIN_RE.match(d):
-                raise ValueError("dominio non valido: " + d[:80])
+                raise ValueError("invalid domain: " + d[:80])
             if d not in out:
                 out.append(d)
         if len(out) > 10:
-            raise ValueError("al massimo 10 domini per branch")
+            raise ValueError("at most 10 domains per branch")
         return out
 
     @field_validator("install_modules")
@@ -218,7 +218,7 @@ class BranchUpdate(BaseModel):
             return v
         v = ",".join(x.strip() for x in v.replace("\n", ",").replace(" ", ",").split(",") if x.strip())
         if v and not MODULES_RE.match(v):
-            raise ValueError("nomi tecnici dei moduli separati da virgole, per esempio sale_management,website")
+            raise ValueError("technical module names separated by commas, for example sale_management,website")
         return v
 
     @field_validator("test_tags")
@@ -228,13 +228,13 @@ class BranchUpdate(BaseModel):
             return v
         v = ",".join(x.strip() for x in v.split(",") if x.strip())
         if not TEST_TAGS_RE.match(v):
-            raise ValueError("test tag non validi: per esempio /mio_modulo,-at_install oppure custom_tags")
+            raise ValueError("invalid test tags: for example /my_module,-at_install or custom_tags")
         return v
 
     @model_validator(mode="after")
     def _list_needs_modules(self):
         if self.install_mode == "list" and self.install_modules is not None and not self.install_modules:
-            raise ValueError("scrivi almeno un modulo da installare")
+            raise ValueError("type at least one module to install")
         return self
 
 

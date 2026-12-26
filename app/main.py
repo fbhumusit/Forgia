@@ -91,7 +91,7 @@ def forgia_ca():
     from fastapi.responses import Response
     pem = tls.ca_pem()
     if pem is None:
-        raise HTTPException(404, "autorita' privata non attiva in questa installazione")
+        raise HTTPException(404, "private certificate authority not enabled in this installation")
     return Response(pem, media_type="application/x-x509-ca-cert",
                     headers={"Content-Disposition": f'attachment; filename="forgia-ca-{settings.base_domain}.crt"'})
 

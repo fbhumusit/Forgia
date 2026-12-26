@@ -234,12 +234,12 @@ def get_settings():
 def put_settings(data: AssistantIn, actor: Actor = Depends(require_admin)):
     key = (data.api_key or "").strip()
     if key and not re.fullmatch(r"[\x21-\x7e]{8,500}", key):
-        raise HTTPException(400, "chiave non valida")
+        raise HTTPException(400, "invalid key")
     base = (data.base_url or "").strip()
     if base and not re.fullmatch(r"https?://[^\s/?#]+(/[^\s?#]*)?", base):
-        raise HTTPException(400, "indirizzo non valido: deve cominciare con http:// o https://")
+        raise HTTPException(400, "invalid address: it must start with http:// or https://")
     if data.provider == "custom" and data.base_url is not None and not base:
-        raise HTTPException(400, "serve l'indirizzo del servizio (URL base)")
+        raise HTTPException(400, "the service address (base URL) is needed")
     with SessionLocal() as s:
         row = _row(s)
         keys, bases, models = _keys(row), dict(row.bases or {}), dict(row.models or {})
@@ -290,16 +290,16 @@ async def test_key(actor: Actor = Depends(require_admin)):
     """Checks the active provider, key and model with a one-word request."""
     c = _config()
     if not c["key"] and not c["key_optional"]:
-        raise HTTPException(400, "serve la chiave del fornitore")
+        raise HTTPException(400, "the provider's key is needed")
     if not c["model"]:
-        raise HTTPException(400, "serve il nome del modello")
+        raise HTTPException(400, "the model name is needed")
     try:
         text, _ = await _complete(c, "", [{"role": "user", "content": "Reply with the single word: OK"}], 2000)
     except HTTPException as e:
         audit(actor, "assistant.test", "", f"{c['provider']}: non riuscita: {e.detail}"[:500])
         return {"ok": False, "message": e.detail}
     audit(actor, "assistant.test", "", f"{c['provider']} {c['model']}")
-    return {"ok": True, "message": "chiave e modello funzionano", "model": c["model"], "reply": text[:40]}
+    return {"ok": True, "message": "key and model work", "model": c["model"], "reply": text[:40]}
 
 
 _models: dict = {}   # (provider, base) -> (time, list)
@@ -319,7 +319,7 @@ async def models(provider: str | None = None):
     if hit and time.time() - hit[0] < 3600:
         return hit[1]
     if c["provider"] != "openrouter" and not c["key"] and not c["key_optional"]:
-        raise HTTPException(400, "serve la chiave del fornitore")
+        raise HTTPException(400, "the provider's key is needed")
     try:
         if c["kind"] == "anthropic":
             cl = anthropic.AsyncAnthropic(api_key=c["key"], max_retries=1, timeout=20)
@@ -327,7 +327,7 @@ async def models(provider: str | None = None):
                     async for m in cl.models.list()]
         else:
             if not c["base"]:
-                raise HTTPException(400, "serve l'indirizzo del servizio (URL base)")
+                raise HTTPException(400, "the service address (base URL) is needed")
             async with httpx.AsyncClient(timeout=20) as cl:
                 r = await cl.get(c["models_url"] or f"{c['base']}/models", headers=_headers(c))
             if r.status_code != 200:
@@ -344,9 +344,9 @@ async def models(provider: str | None = None):
                 rows.append({"id": mid, "name": m.get("name") if m.get("name") and m.get("name") != m.get("id") else
                              m.get("display_name", ""), "prompt": pr.get("prompt"), "completion": pr.get("completion")})
     except anthropic.APIStatusError as e:
-        raise HTTPException(502, f"{c['name']} ha risposto {e.status_code}: {str(e.message)[:300]}")
+        raise HTTPException(502, f"{c['name']} answered {e.status_code}: {str(e.message)[:300]}")
     except (anthropic.APIConnectionError, httpx.HTTPError, ValueError) as e:
-        raise HTTPException(502, f"elenco dei modelli non disponibile: {str(e)[:200]}")
+        raise HTTPException(502, f"model list not available: {str(e)[:200]}")
     rows.sort(key=lambda m: m["id"])
     _models[ck] = (time.time(), rows)
     return rows
@@ -375,7 +375,7 @@ def _rate(user: str) -> None:
     now = time.time()
     calls = [t for t in _calls.get(user, []) if now - t < win]
     if len(calls) >= n:
-        raise HTTPException(429, "troppe domande all'assistente: riprova tra qualche minuto")
+        raise HTTPException(429, "too many questions to the assistant: try again in a few minutes")
     calls.append(now)
     _calls[user] = calls
 
@@ -414,19 +414,19 @@ async def _complete(c: dict, system: str, messages: list[dict], max_tokens: int 
         async with httpx.AsyncClient(timeout=httpx.Timeout(180, connect=15)) as cl:
             r = await cl.post(f"{c['base']}/chat/completions", headers=_headers(c), json=body)
     except httpx.HTTPError as e:
-        raise HTTPException(502, f"{c['name']} non raggiungibile: {str(e)[:200]}")
+        raise HTTPException(502, f"{c['name']} unreachable: {str(e)[:200]}")
     if r.status_code != 200:
         raise HTTPException(502, _http_error(c, r))
     try:
         j = r.json()
         if j.get("error"):
             e = j["error"]
-            raise HTTPException(502, f"{c['name']} ha risposto {e.get('code', '?')}: {str(e.get('message'))[:300]}")
+            raise HTTPException(502, f"{c['name']} answered {e.get('code', '?')}: {str(e.get('message'))[:300]}")
         content = j["choices"][0]["message"]["content"] or ""
         if isinstance(content, list):   # some services send parts
             content = "".join(p.get("text", "") for p in content if isinstance(p, dict))
     except (ValueError, KeyError, IndexError, TypeError, AttributeError):
-        raise HTTPException(502, f"risposta di {c['name']} non valida")
+        raise HTTPException(502, f"invalid answer from {c['name']}")
     return content.strip(), j.get("usage") or {}
 
 
@@ -443,11 +443,11 @@ async def _anthropic(c: dict, system: str, messages: list[dict]) -> tuple[str, d
         else:
             resp = await client.messages.create(**kw)
     except anthropic.APIStatusError as e:
-        raise HTTPException(502, f"{c['name']} ha risposto {e.status_code}: {str(e.message)[:300]}")
+        raise HTTPException(502, f"{c['name']} answered {e.status_code}: {str(e.message)[:300]}")
     except anthropic.APIConnectionError as e:
-        raise HTTPException(502, f"{c['name']} non raggiungibile: {str(e)[:200]}")
+        raise HTTPException(502, f"{c['name']} unreachable: {str(e)[:200]}")
     if resp.stop_reason == "refusal":
-        raise HTTPException(502, "il modello ha rifiutato di rispondere")
+        raise HTTPException(502, "the model declined to answer")
     text = "".join(b.text for b in resp.content if b.type == "text")
     u = resp.usage
     return text.strip(), {"prompt_tokens": u.input_tokens, "completion_tokens": u.output_tokens}
@@ -458,10 +458,10 @@ async def ask(data: AskIn, actor: Actor = Depends(require_token)):
     cfg = _config()
     model = cfg["model"]
     if not _ready(cfg):
-        raise HTTPException(400, "assistente non configurato: un Admin sceglie fornitore, chiave e modello in Sistema")
+        raise HTTPException(400, "assistant not set up: a Forgia Admin chooses provider, key and model in System")
     idx = _load()
     if not idx:
-        raise HTTPException(503, "testo del manuale non trovato in questa installazione")
+        raise HTTPException(503, "manual text not found in this installation")
     _rate(actor.username)
     lang = data.lang if data.lang in idx else "en"
     # a follow-up ("and for staging?") is searched together with the previous question

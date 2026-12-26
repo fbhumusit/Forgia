@@ -184,19 +184,19 @@ async def create_repo(token: str, repo: str, private: bool, branch: str, descrip
     owner, name = repo.split("/", 1)
     code, me = await call(token, "GET", "/user")
     if code != 200 or not isinstance(me, dict) or not me.get("login"):
-        raise RepoError(400, "token GitHub non valido o scaduto")
+        raise RepoError(400, "GitHub token not valid or expired")
     body = {"name": name, "private": bool(private), "auto_init": True, "gitignore_template": "Python",
             "description": (description or "Odoo")[:300]}
     path = "/user/repos" if owner.lower() == str(me["login"]).lower() else f"/orgs/{owner}/repos"
     code, data = await call(token, "POST", path, body)
     if code == 422:
-        raise RepoError(409, "su GitHub esiste già un repository con questo nome")
+        raise RepoError(409, "a repository with this name already exists on GitHub")
     if code in (401, 403, 404):
         if path.startswith("/orgs/") and code == 404:
-            raise RepoError(400, "organizzazione GitHub non trovata, o il token non può crearvi repository")
+            raise RepoError(400, "GitHub organization not found, or the token cannot create repositories in it")
         raise RepoError(400, TOKEN_HELP)
     if code != 201 or not isinstance(data, dict):
-        raise RepoError(502, f"creazione del repository su GitHub non riuscita (risposta {code})")
+        raise RepoError(502, f"creating the repository on GitHub failed (response {code})")
     default = data.get("default_branch") or "main"
     full = data.get("full_name") or repo
     if branch and branch != default:
@@ -209,7 +209,7 @@ async def create_repo(token: str, repo: str, private: bool, branch: str, descrip
                 c3, _ = await call(token, "PATCH", f"/repos/{full}", {"default_branch": branch})
                 ok = c3 == 200
         if not ok:
-            raise RepoError(502, f"repository creato, ma il branch {branch} non è stato creato: crealo su GitHub e riprova")
+            raise RepoError(502, f"repository created, but the branch {branch} was not: create it on GitHub and try again")
         default = branch
     return {"url": data.get("html_url") or f"https://github.com/{full}", "default_branch": default,
             "private": bool(data.get("private", private))}

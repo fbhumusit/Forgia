@@ -179,9 +179,9 @@ def _range(frm: str | None, to: str | None) -> tuple:
         end = parse(to) if to else metrics.utcnow()
         start = parse(frm) if frm else end - timedelta(days=1)
     except ValueError:
-        raise HTTPException(400, "date non valide") from None
+        raise HTTPException(400, "invalid dates") from None
     if start >= end:
-        raise HTTPException(400, "la data iniziale deve essere prima di quella finale")
+        raise HTTPException(400, "the start date must be before the end date")
     return start, end
 
 
@@ -214,9 +214,9 @@ async def enterprise_status():
 async def enterprise_update(version: str, actor: Actor = Depends(require_admin)):
     import re
     if not re.fullmatch(r"\d{2}\.\d", version):
-        raise HTTPException(400, "versione non valida")
+        raise HTTPException(400, "invalid version")
     if enterprise.root() is None:
-        raise HTTPException(409, "Enterprise non e' attivo in questa installazione di Forgia")
+        raise HTTPException(409, "Enterprise is not enabled in this Forgia installation")
     try:
         job = await enterprise.start(version)
     except RuntimeError as e:
@@ -228,7 +228,7 @@ async def enterprise_update(version: str, actor: Actor = Depends(require_admin))
 def _version(version: str) -> str:
     import re
     if not re.fullmatch(r"\d{2}\.\d", version):
-        raise HTTPException(400, "versione non valida")
+        raise HTTPException(400, "invalid version")
     return version
 
 
@@ -318,7 +318,7 @@ async def logs(name: str, tail: int = 300):
     rt = get_runtime()
     allowed = {c["name"] for c in await T(rt.system_containers)}
     if name not in allowed:
-        raise HTTPException(404, "container non di Forgia")
+        raise HTTPException(404, "not a Forgia container")
     return {"logs": await T(rt.logs, name, min(max(tail, 10), 5000))}
 
 
@@ -397,8 +397,8 @@ async def disk_grow(actor: Actor = Depends(require_admin)):
     check = await _grow("check")
     if not check["can_grow"]:
         if check["result"] == "full":
-            raise HTTPException(409, "il disco usa gia' tutto lo spazio disponibile")
-        raise HTTPException(409, "niente da allargare: " + check["output"].splitlines()[-1] if check["output"]
-                            else "controllo non riuscito")
+            raise HTTPException(409, "the disk already uses all available space")
+        raise HTTPException(409, "nothing to grow: " + check["output"].splitlines()[-1] if check["output"]
+                            else "check failed")
     audit(actor, "system.disk", "")
     return await _grow("apply")
