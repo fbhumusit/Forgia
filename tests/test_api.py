@@ -3376,10 +3376,10 @@ def test_version_and_release_notes(c):
     assert "version" not in c.get("/api/health").json()
     root = Path(__file__).resolve().parent.parent
     web = (root / "web/index.html").read_text(encoding="utf-8")
-    assert re.search(r"const NEWS=\[\{v:'([^']+)'", web).group(1) == VERSION
+    assert re.search(r"const NEWS=\[\{v:'([^']+)'", web).group(1) == VERSION.split("+")[0]
     for name in ("CHANGELOG.md", "CHANGELOG.it.md", "CHANGELOG.es.md", "CHANGELOG.fr.md"):
         log = (root / name).read_text(encoding="utf-8")
-        assert re.search(r"^## (\S+) - ", log, re.M).group(1) == VERSION, name
+        assert re.search(r"^## (\S+) - ", log, re.M).group(1) == VERSION.split("+")[0], name
 
 
 def test_save_while_the_database_is_busy(c, monkeypatch):
