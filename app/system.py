@@ -332,7 +332,7 @@ say "--- volumi LVM ---"; pvs 2>/dev/null; vgs 2>/dev/null
 SRC=$(findmnt -no SOURCE ${ROOT:-/})
 VG=$(lvs --noheadings -o vg_name "$SRC" 2>/dev/null | tr -d ' ')
 LV=$(lvs --noheadings -o lv_path "$SRC" 2>/dev/null | tr -d ' ')
-if [ -z "$VG" ]; then say "STOP: / non e' su LVM ($SRC): caso non previsto, non faccio nulla."; exit 2; fi
+if [ -z "$VG" ]; then say "STOP: / is not on LVM ($SRC): case not handled, doing nothing."; exit 2; fi
 command -v growpart >/dev/null || apt-get install -y -q cloud-guest-utils >/dev/null 2>&1
 STEPS=()
 # 1) physical volumes of the group that can grow (partition with free space after it, or a grown whole disk)

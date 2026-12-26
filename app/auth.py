@@ -193,7 +193,7 @@ def audit(actor: Actor | None, action: str, target: str = "", detail: str = "", 
                 s.execute(delete(AuditEvent).where(AuditEvent.ts < utcnow() - timedelta(days=AUDIT_KEEP_DAYS)))
             s.commit()
     except Exception:  # noqa: BLE001
-        log.exception("registro delle azioni: scrittura non riuscita (%s %s)", action, target)
+        log.exception("activity log: write failed (%s %s)", action, target)
 
 
 # ---------- two-step verification (TOTP, RFC 6238: Google Authenticator, Authy, 1Password...) ----------

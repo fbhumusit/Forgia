@@ -159,13 +159,13 @@ def _rebuild(version: str, stages: tuple, enterprise_only: bool, say) -> int:
                 if b.stage not in stages or odoo.branch_version(p, b) != version:
                     continue
                 if odoo.pin_active(b):
-                    say(f"{p.name}/{b.name}: revisione di Odoo bloccata, non lo ricostruisco")
+                    say(f"{p.name}/{b.name}: Odoo revision pinned, not rebuilding it")
                     continue
                 if not b.auto_build:
-                    say(f"{p.name}/{b.name}: build automatica disattivata, non lo ricostruisco")
+                    say(f"{p.name}/{b.name}: automatic build turned off, not rebuilding it")
                     continue
                 builder.queue_build(s, b, "update", message=f"aggiornamento di Odoo {version}", author="Forgia")
-                say(f"{p.name}/{b.name}: ricostruzione avviata")
+                say(f"{p.name}/{b.name}: rebuild started")
                 n += 1
     return n
 
@@ -181,7 +181,7 @@ async def _run(version: str, trigger: str, say) -> None:
     ent_wanted = cfg["enterprise"] and enterprise.root() is not None and (
         info["enterprise_projects"] or (enterprise.root() / version / "web_enterprise").is_dir())
     if ent_wanted:
-        say(f"== Moduli Enterprise {version} ==")
+        say(f"== Enterprise modules {version} ==")
         res: dict = {"changelog": cfg["changelog"]}
         rc = await asyncio.to_thread(enterprise._download, version, say, res)
         if res.get("changes"):
@@ -192,18 +192,18 @@ async def _run(version: str, trigger: str, say) -> None:
             message = "download dei moduli Enterprise non riuscito"
     if cfg["community"]:
         ref = f"{settings.odoo_image}:{version}"
-        say(f"== Immagine Odoo Community {ref} ==")
+        say(f"== Odoo Community image {ref} ==")
         rt = get_runtime()
         try:
             old_rel = await asyncio.to_thread(rt.image_release, ref)
             old, new = await asyncio.to_thread(rt.pull_image, ref)
             if old == new:
                 com_state = "unchanged"
-                say("Gia' aggiornata: Docker Hub non ha un'immagine piu' recente")
+                say("Already up to date: Docker Hub has no newer image")
             else:
                 com_state = "updated"
-                say(f"Nuova immagine {new[7:19]}" + (f" (prima {old[7:19]})" if old else ""))
-                say("Quella precedente resta finche' qualche istanza la usa, poi compare in Pulizia")
+                say(f"New image {new[7:19]}" + (f" (previously {old[7:19]})" if old else ""))
+                say("The previous one stays while an instance uses it, then it appears in Cleanup")
                 if cfg["changelog"]:
                     new_rel = await asyncio.to_thread(rt.image_release, ref)
                     try:
@@ -212,24 +212,24 @@ async def _run(version: str, trigger: str, say) -> None:
                             changes["community"] = rep
                             say(_summary_line(rep))
                         else:
-                            say("Novita' di Odoo Community non disponibili: data dell'immagine precedente sconosciuta")
+                            say("Odoo Community changes not available: date of the previous image unknown")
                     except Exception as e:  # noqa: BLE001 - the update itself went fine
-                        say(f"Elenco delle novita' di Odoo Community non disponibile ({str(e)[:200]})")
+                        say(f"List of Odoo Community changes not available ({str(e)[:200]})")
         except Exception as e:  # noqa: BLE001
             com_state = "failed"
-            say(f"ERRORE: {e}")
+            say(f"ERROR: {e}")
             message = message or "download dell'immagine di Odoo non riuscito"
     if not ent_state and not com_state:
-        say("Niente da aggiornare per questa versione: scegli Enterprise e/o Community")
+        say("Nothing to update for this version: choose Enterprise and/or Community")
     rebuilt = 0
     changed = "updated" in (ent_state, com_state)
     stages = REBUILD.get(cfg["rebuild"], ())
     if changed and stages:
-        say("== Ricostruzione ==")
+        say("== Rebuild ==")
         rebuilt = _rebuild(version, stages, com_state != "updated", say)  # in the loop: builds are tasks
     if changed:
-        say("La produzione non viene ricostruita in automatico: premi Ricostruisci quando hai provato "
-            "l'aggiornamento" + (" in staging" if "staging" in stages else ""))
+        say("Production is not rebuilt automatically: press Rebuild when you have tried "
+            "the update" + (" in staging" if "staging" in stages else ""))
     status = "failed" if "failed" in (ent_state, com_state) else ("updated" if changed else "unchanged")
     with SessionLocal() as s:
         plan = s.get(UpdatePlan, version)
@@ -268,8 +268,8 @@ async def start(version: str, trigger: str = "manual") -> dict:
         try:
             await _run(version, trigger, say)
         except Exception as e:  # noqa: BLE001
-            log.exception("aggiornamento di Odoo %s", version)
-            say(f"ERRORE: {e}")
+            log.exception("Odoo %s update failed", version)
+            say(f"ERROR: {e}")
             job["rc"] = 1
             await notify.send("update", key=version, version=version, reason=str(e)[:300])
         finally:

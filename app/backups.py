@@ -22,7 +22,7 @@ _quiet: Callable[[str], None] = lambda _l: None
 def _helper(name: str, script: str, volumes: dict, out: Callable[[str], None]) -> None:
     rc = get_runtime().run_task(name, settings.helper_image, ["sh", "-c", script], {}, volumes, out)
     if rc != 0:
-        raise RuntimeError(f"operazione sul filestore fallita ({rc})")
+        raise RuntimeError(f"filestore operation failed ({rc})")
 
 
 def _owner(project: str) -> str:
@@ -79,7 +79,7 @@ async def merge_filestore(project: str, branch: str, new_dir, out: Callable[[str
     vols = {names.volume(project, branch): {"bind": "/fs", "mode": "rw"},
             str(names.backups_dir()): {"bind": "/backups", "mode": "ro"}}
     await asyncio.to_thread(_helper, names.container(project, branch) + "-fs", script, vols, out)
-    out("File allegati creati dalla migrazione aggiunti a quelli della produzione")
+    out("Attachment files created by the migration added to those of production")
 
 
 async def _tar_filestore(project: str, branch: str, rel: str, out: Callable[[str], None]) -> None:
@@ -165,7 +165,7 @@ async def backup(project_id: int, project: str, branch: str, kind: str,
     try:
         db = names.db_name(project, branch)
         if not await asyncio.to_thread(rt.db_exists, db):
-            raise RuntimeError(f"il database {db} non esiste")
+            raise RuntimeError(f"database {db} does not exist")
         prev_db, prev_fs = await asyncio.to_thread(_previous, project_id, branch, rel)
         if not prev_db:
             try:
@@ -173,7 +173,7 @@ async def backup(project_id: int, project: str, branch: str, kind: str,
             except Exception:
                 prev_db = 0
         prog["db_est"], prog["fs_est"] = prev_db, prev_fs
-        out(f"Backup {kind}: dump di {db}")
+        out(f"Backup {kind}: dump of {db}")
         await asyncio.to_thread(rt.dump_db, db, rel + ".dump")
         prog["phase"] = "files"
         if settings.runtime != "fake":
@@ -187,7 +187,7 @@ async def backup(project_id: int, project: str, branch: str, kind: str,
                 out(line)
             await _tar_filestore(project, branch, rel, tar_out)
         status = "done"
-        out("Backup completato")
+        out("Backup completed")
     except Exception as e:
         if kind != "pre-deploy":  # a failed pre-deploy backup fails its build, which sends its own alert
             spawn(notify.send("backup", key=f"{project}/{branch}", project=project, branch=branch, kind=kind,
@@ -359,16 +359,16 @@ async def send_offsite(project_id: int, backup_id: int, out: Callable[[str], Non
         label = dest_label(cfg)
         if prog is not None:
             prog.update(dest_index=i, dest_total=len(dests), dest_name=label)
-        out(f"Copia del backup fuori dalla VPS ({i}/{len(dests)}): {label}…")
+        out(f"Copying the backup off the VPS ({i}/{len(dests)}): {label}…")
         status, msg = await _send_one(cfg, rel, out)
         results.append({"id": cfg["id"], "name": label, "status": status, "message": msg})
-        out(f"Copia esterna completata: {label}" if status == "ok"
-            else f"ATTENZIONE: copia esterna non riuscita su {label}: {msg}")
+        out(f"Off-site copy completed: {label}" if status == "ok"
+            else f"WARNING: off-site copy failed on {label}: {msg}")
         if status != "ok":
             log.warning("offsite copy to %s failed for %s: %s", label, pname, msg)
     failed = [r for r in results if r["status"] != "ok"]
     overall = "ok" if not failed else "failed" if len(failed) == len(results) else "partial"
-    summary = "; ".join(f"{r['name']}: {r['message'] or 'errore'}" for r in failed)[:300]
+    summary = "; ".join(f"{r['name']}: {r['message'] or 'error'}" for r in failed)[:300]
     with SessionLocal() as s:
         bk = s.get(Backup, backup_id)
         bk.offsite_status, bk.offsite_message, bk.offsite_results = overall, summary, results

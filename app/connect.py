@@ -335,17 +335,17 @@ async def make_session(p, b, want: str, assets: bool = False, shell: bool = True
     got = parse(out)
     if got.get("FORGIA_SID") and SID_RE.match(got["FORGIA_SID"]):
         _forms[b.id] = got.get("FORGIA_FORM", "")
-        log.info("Odoo %s/%s: sessione per %s pronta in %.1f s (metodo veloce, forma %s%s)", p.name, b.name,
-                 got.get("FORGIA_LOGIN"), time.monotonic() - t0, got.get("FORGIA_FORM"), ", file dell'interfaccia caricati" if assets else "")
+        log.info("Odoo %s/%s: session for %s ready in %.1f s (fast method, form %s%s)", p.name, b.name,
+                 got.get("FORGIA_LOGIN"), time.monotonic() - t0, got.get("FORGIA_FORM"), ", interface files loaded" if assets else "")
         return code, out, got
     why = got.get("FORGIA_FALLBACK") or (out.strip().splitlines() or ["?"])[-1][:120]
     if not shell:   # a head start in the background: never load the whole registry with odoo shell for it
-        log.warning("Odoo %s/%s: metodo veloce non riuscito (%s), sessione anticipata non preparata", p.name, b.name, why)
+        log.warning("Odoo %s/%s: fast method failed (%s), early session not prepared", p.name, b.name, why)
         return code, out, {}
     t1 = time.monotonic()
     code, out = await asyncio.to_thread(rt.exec, cname, shell_cmd(p, b), _env(want))
     got = parse(out)
-    log.warning("Odoo %s/%s: metodo veloce non riuscito (%s), sessione con odoo shell in %.1f s", p.name, b.name, why,
+    log.warning("Odoo %s/%s: fast method failed (%s), session via odoo shell in %.1f s", p.name, b.name, why,
                 time.monotonic() - t1)
     if assets and got.get("FORGIA_SID") and SID_RE.match(got["FORGIA_SID"]):
         await asyncio.to_thread(rt.exec, cname, fast_cmd(), {"FORGIA_WARM_SID": got["FORGIA_SID"]})

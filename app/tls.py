@@ -59,7 +59,7 @@ def _ca(domain: str) -> tuple:
                 return key, crt
         except x509.ExtensionNotFound:
             pass
-        log.info("tls: il dominio e' cambiato, creo una nuova autorita' per %s", domain)
+        log.info("tls: the domain changed, creating a new authority for %s", domain)
     key = ec.generate_private_key(ec.SECP256R1())
     name = x509.Name([x509.NameAttribute(NameOID.ORGANIZATION_NAME, "Forgia"),
                       x509.NameAttribute(NameOID.COMMON_NAME, f"Forgia CA {domain}")])
@@ -122,7 +122,7 @@ def ensure() -> dict:
         _write(key_p, key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
                                         serialization.NoEncryption()), 0o600)
         _write(crt_p, crt.public_bytes(serialization.Encoding.PEM), 0o644)
-        log.info("tls: nuovo certificato per *.%s, valido fino al %s", domain, crt.not_valid_after_utc.date())
+        log.info("tls: new certificate for *.%s, valid until %s", domain, crt.not_valid_after_utc.date())
     dyn = ("# scritto da Forgia: certificato firmato dall'autorita' privata di Forgia\n"
            "tls:\n  stores:\n    default:\n      defaultCertificate:\n"
            "        certFile: /tls/traefik/server.crt\n        keyFile: /tls/traefik/server.key\n")
@@ -144,5 +144,5 @@ async def renewer() -> None:
         try:
             await asyncio.to_thread(ensure)
         except Exception:  # noqa: BLE001
-            log.exception("tls: rinnovo del certificato non riuscito")
+            log.exception("tls: certificate renewal failed")
         await asyncio.sleep(12 * 3600)

@@ -124,7 +124,7 @@ class DockerRuntime:
         timer = None
         if timeout:
             def kill() -> None:
-                on_line(f"ERRORE: tempo massimo superato ({timeout // 60} minuti): fermo il processo")
+                on_line(f"ERROR: time limit exceeded ({timeout // 60} minutes): stopping the process")
                 try:
                     c.kill()
                 except Exception:  # noqa: BLE001 - already gone
@@ -156,7 +156,7 @@ class DockerRuntime:
             out = self.client.containers.run(image, entrypoint=["sh", "-c", "echo $(id -u odoo):$(id -g odoo)"],
                                              remove=True).decode().strip().splitlines()[-1]
             if not out.replace(":", "").isdigit():
-                raise RuntimeError(f"utente odoo non trovato nell'immagine {image}")
+                raise RuntimeError(f"odoo user not found in the image {image}")
             self._uids[image] = out
         return self._uids[image]
 
@@ -183,7 +183,7 @@ class DockerRuntime:
             if "stream" in chunk and chunk["stream"].strip():
                 on_line(chunk["stream"].rstrip())
             if "error" in chunk:
-                raise RuntimeError("build immagine fallita: " + chunk["error"].strip())
+                raise RuntimeError("image build failed: " + chunk["error"].strip())
 
     def start_service(self, name: str, image: str, command: list[str], env: dict,
                       volumes: dict, labels: dict, user: str | None = None, mem_limit: str | None = None,
@@ -236,7 +236,7 @@ class DockerRuntime:
     def exec(self, name: str, cmd: str, env: dict | None = None) -> tuple[int, str]:
         c = self._get(name)
         if not c or c.status != "running":
-            return 1, "container non in esecuzione\n"
+            return 1, "container not running\n"
         r = c.exec_run(["bash", "-lc", cmd], environment=env or None)
         return r.exit_code, r.output.decode(errors="replace")
 
@@ -500,8 +500,8 @@ class FakeRuntime:
             self.timeouts.append(timeout)
         if command[:2] == ["python3", "-c"] and len(command) == 5:  # Odoo.sh import
             self.dbs.add(command[4])
-            on_line("Database caricato: 3 utenti")
-            on_line("Importazione completata")
+            on_line("Database loaded: 3 users")
+            on_line("Import completed")
             return 0
         if command[:2] == ["sh", "-c"] and "/out/forgia-backend.tar.gz" in command[2]:  # standby package
             out = next(h for h, v in volumes.items() if v["bind"] == "/out")
@@ -546,7 +546,7 @@ class FakeRuntime:
 
     def build_image(self, tag: str, files: dict, on_line) -> None:
         self.calls.append(("build", tag))
-        on_line(f"(simulato) build {tag}")
+        on_line(f"(simulated) build {tag}")
 
     def relabel(self, name: str, labels: dict) -> bool:
         self.calls.append(("relabel", name, labels))
@@ -576,7 +576,7 @@ class FakeRuntime:
     def exec(self, name: str, cmd: str, env: dict | None = None) -> tuple[int, str]:
         self.calls.append(("exec", name, cmd, dict(env or {})))
         if self.status(name) != "running":
-            return 1, "container non in esecuzione\n"
+            return 1, "container not running\n"
         return 0, f"(simulato) $ {cmd}\n"
 
     def open_exec(self, name: str, argv: list[str], env: dict | None = None, tty: bool = False) -> "ExecStream | None":

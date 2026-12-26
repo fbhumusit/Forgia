@@ -117,7 +117,7 @@ def _prepare_postgres(password: str) -> None:
     rt = get_runtime()
     rows = rt.pg_admin("SHOW wal_level")
     if rows and rows[0][0] == "minimal":
-        raise RuntimeError("Postgres non e' pronto per la replica (wal_level=minimal)")
+        raise RuntimeError("Postgres is not ready for replication (wal_level=minimal)")
     rt.pg_admin(f"DO $$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '{REPL_USER}') THEN "
                 f"CREATE ROLE {REPL_USER} WITH REPLICATION LOGIN; END IF; END $$")
     rt.pg_admin(f"ALTER ROLE {REPL_USER} WITH REPLICATION LOGIN PASSWORD '{password}'")  # hex only
@@ -181,7 +181,7 @@ DATA='__DATA__'
 BACKEND='__BACKEND__'
 DBFILE='__DBFILE__'
 CMD=${SSH_ORIGINAL_COMMAND:-}
-case "$CMD" in *..*|*';'*|*'|'*|*'&'*|*'`'*|*'$'*|*'>'*|*'<'*|*'\'*) echo "forgia-gate: comando non permesso" >&2; exit 1 ;; esac
+case "$CMD" in *..*|*';'*|*'|'*|*'&'*|*'`'*|*'$'*|*'>'*|*'<'*|*'\'*) echo "forgia-gate: command not allowed" >&2; exit 1 ;; esac
 VOLROOT="$(docker info -f '{{.DockerRootDir}}' 2>/dev/null || echo /var/lib/docker)/volumes"
 case "$CMD" in
   "rsync --server --sender "*)
@@ -190,7 +190,7 @@ case "$CMD" in
         /*) case "$a" in
               "$DATA"/*|"$DATA") ;;
               "$VOLROOT"/forgia-*-data/_data|"$VOLROOT"/forgia-*-data/_data/) ;;
-              *) echo "forgia-gate: percorso non permesso: $a" >&2; exit 1 ;;
+              *) echo "forgia-gate: path not allowed: $a" >&2; exit 1 ;;
             esac ;;
       esac
     done
@@ -211,7 +211,7 @@ case "$CMD" in
     for c in $(docker ps -q --filter label=forgia.project); do docker stop -t 20 "$c" >/dev/null; done
     docker stop -t 20 forgia-api >/dev/null 2>&1
     echo isolato ;;
-  *) echo "forgia-gate: comando non permesso" >&2; exit 1 ;;
+  *) echo "forgia-gate: command not allowed" >&2; exit 1 ;;
 esac
 '''
 
@@ -601,7 +601,7 @@ def _install_job(mode: str, ip: str, port: int, password: str | None, user_key: 
     except InstallError as e:
         if e.detail:
             _ilog(e.detail)
-        _ilog(f"== errore: {e.code}")
+        _ilog(f"== error: {e.code}")
         _iset(state="failed", error=e.code)
     except Exception as e:  # noqa: BLE001
         log.exception("standby install")
@@ -802,7 +802,7 @@ async def standby_promote(data: PromoteIn, actor: Actor = Depends(require_admin)
     rc = await T(rt.host_script, PROMOTE_SCRIPT, [backend], lines.append)
     if rc != 0:
         raise HTTPException(500, "avvio della promozione non riuscito: " + " ".join(lines[-3:])[:300])
-    log.warning("standby: promozione avviata da %s", actor.username)
+    log.warning("standby: promotion started by %s", actor.username)
     return {"started": True}
 
 
@@ -830,7 +830,7 @@ async def revive_all() -> None:
         try:
             await task
         except Exception:  # noqa: BLE001
-            log.exception("standby: riavvio del branch %s non riuscito", branch_id)
+            log.exception("standby: restart of branch %s failed", branch_id)
 
 
 def revive_pending() -> bool:

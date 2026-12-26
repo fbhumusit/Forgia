@@ -243,7 +243,7 @@ async def _prepare(p, b) -> None:
         rc = await T(rt.run_task, container(p, b) + "-own", settings.helper_image, ["sh", "-c", script], {}, vols,
                      lines.append)
         if rc != 0:
-            raise RuntimeError("permessi dei file non sistemati")
+            raise RuntimeError("file permissions not fixed")
         cname = container(p, b)
         await T(rt.start_service, cname, tag, command(p, b), env(p, b, cname), volumes(p, b), labels(p, b),
                 user=own, mem_limit=MEM, restart="no")
@@ -472,5 +472,5 @@ async def close_for_build(p, b, log) -> None:
     rt = get_runtime()
     n = names.container(p.name, b.name) + "-ide"
     if await asyncio.to_thread(rt.status, n) == "running":
-        log("Editor online chiuso per la build: riaprilo dalla console quando la build è finita")
+        log("Online editor closed for the build: reopen it from the console when the build is finished")
     await asyncio.to_thread(rt.remove, n)

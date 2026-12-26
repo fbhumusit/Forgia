@@ -129,7 +129,7 @@ async def sampler() -> None:
                 await asyncio.to_thread(prune)
             last_hour = hour
         except Exception:  # noqa: BLE001
-            log.exception("raccolta delle metriche non riuscita")
+            log.exception("metrics collection failed")
         await asyncio.sleep(INTERVAL)
 
 

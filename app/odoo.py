@@ -89,7 +89,7 @@ if [ -s /tmp/extra.txt ]; then
     [ -n "$PKG" ] || continue
     if python3 -c "import importlib.metadata as m, sys; m.version(sys.argv[1])" "$PKG" 2>/dev/null; then continue; fi
     echo ">>> Dipendenza dichiarata nei moduli: $PKG"
-    pipinstall "$PKG" || echo ">>> ATTENZIONE: $PKG non installato, i moduli che lo usano non si installeranno"
+    pipinstall "$PKG" || echo ">>> WARNING: $PKG not installed, the modules that use it will not install"
   done < /tmp/extra.txt
 fi
 """
@@ -265,7 +265,7 @@ def installable(repo_dir: Path, other_available: set[str]) -> tuple[list[str], d
     other_available: module names provided by Odoo itself and by Enterprise.
     Returns (installable modules, {skipped module: reason})."""
     deps: dict[str, list[str] | None] = {m: read_depends(d) for m, d in module_paths(repo_dir).items()}
-    skipped: dict[str, str] = {m: "non installabile (manifest)" for m, d in deps.items() if d is None}
+    skipped: dict[str, str] = {m: "not installable (manifest)" for m, d in deps.items() if d is None}
     changed = True
     while changed:
         changed = False
@@ -274,7 +274,7 @@ def installable(repo_dir: Path, other_available: set[str]) -> tuple[list[str], d
                 continue
             for dep in d:
                 if dep in skipped:
-                    skipped[m] = f"dipende da {dep}, saltato"
+                    skipped[m] = f"depends on {dep}, saltato"
                 elif dep not in deps and dep not in other_available:
                     skipped[m] = f"manca il modulo {dep}"
                 else:
@@ -366,7 +366,7 @@ names = z.namelist()
 dump = next((n for n in names if n.rsplit("/", 1)[-1] == "dump.sql"), None) \
     or next((n for n in names if n.endswith(".dump")), None)
 if not dump:
-    print("ERRORE: nello zip non trovo dump.sql: e' un backup scaricato da Odoo.sh?"); sys.exit(2)
+    print("ERROR: cannot find dump.sql in the zip: is it a backup downloaded from Odoo.sh?"); sys.exit(2)
 files = [i for i in z.infolist() if i.filename.startswith("filestore/") and not i.is_dir()]
 dump_size, fs_size = z.getinfo(dump).file_size, sum(i.file_size for i in files)
 st = os.statvfs("/var/lib/odoo"); free = st.f_bavail * st.f_frsize
@@ -374,8 +374,8 @@ need = int(dump_size * 1.6) + fs_size + 1024**3
 print(f"Contenuto: database {gb(dump_size)} (SQL), file allegati {gb(fs_size)} in {len(files)} file")
 print(f"Spazio libero sul disco: {gb(free)}, servono circa {gb(need)}")
 if free < need:
-    print("ERRORE: spazio su disco insufficiente. Scarica da Odoo.sh il backup senza filestore, "
-          "elimina file e branch che non servono o ingrandisci il disco della VPS."); sys.exit(3)
+    print("ERROR: not enough disk space. Download the backup without filestore from Odoo.sh, "
+          "delete files and branches you do not need or enlarge the VPS disk."); sys.exit(3)
 subprocess.run(["createdb", db], check=True)
 errors = []
 def drain(stream):
@@ -407,7 +407,7 @@ if len(real) > 15:
 ok = subprocess.run(["psql", "-X", "-tA", "-d", db, "-c", "select count(*) from res_users"],
                     capture_output=True, text=True)
 if ok.returncode != 0:
-    print("ERRORE: il database importato non e' un database Odoo valido"); sys.exit(4)
+    print("ERROR: the imported database is not a valid Odoo database"); sys.exit(4)
 print(f"Database caricato: {ok.stdout.strip()} utenti")
 # a copy must not share the identity of the live database
 subprocess.run(["psql", "-X", "-q", "-d", db, "-c",
@@ -415,7 +415,7 @@ subprocess.run(["psql", "-X", "-q", "-d", db, "-c",
 target = f"/var/lib/odoo/filestore/{db}"
 shutil.rmtree(target, ignore_errors=True)
 if files:
-    print("Copia dei file allegati...", flush=True)
+    print("Copying the attachment files...", flush=True)
     done, step = 0, max(len(files) // 10, 1)
     for n, info in enumerate(files, 1):
         dest = os.path.join(target, info.filename[len("filestore/"):])
@@ -425,8 +425,8 @@ if files:
         if n % step == 0:
             print(f"  file: {100 * n // len(files)}%", flush=True)
 else:
-    print("Lo zip non contiene file allegati (backup senza filestore): immagini e documenti mancheranno")
-print("Importazione completata")
+    print("The zip contains no attachment files (backup without filestore): images and documents will be missing")
+print("Import completed")
 '''
 
 

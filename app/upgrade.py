@@ -68,8 +68,8 @@ def _clean(wd: Path) -> None:
 
 
 def _fake_service(wd: Path, target: str, out: Callable[[str], None]) -> None:
-    out(f"(simulato) richiesta di migrazione a Odoo {target} creata")
-    out("(simulato) migrazione completata")
+    out(f"(simulated) upgrade request to Odoo {target} created")
+    out("(simulated) upgrade completed")
     (wd / "upgraded.dump").write_bytes(b"FAKEDUMP upgraded")
     (wd / REPORT).write_text("<html><body><h1>Upgrade report (simulato)</h1></body></html>")
 
@@ -81,7 +81,7 @@ async def run_service(wd: Path, target: str, contract: str, out: Callable[[str],
     if settings.runtime == "fake":
         _fake_service(wd, target, out)
         return _dump_in(wd)
-    out("Scarico lo script ufficiale di Odoo da upgrade.odoo.com")
+    out("Downloading the official Odoo script from upgrade.odoo.com")
 
     def fetch() -> None:
         with urllib.request.urlopen(SCRIPT_URL, timeout=60) as r:  # noqa: S310 - fixed https URL
@@ -117,24 +117,24 @@ async def migrate(p, b, src, build_id: int, contract: str | None, out: Callable[
     sdb, db = names.db_name(p.name, src.name), names.db_name(p.name, b.name)
     target = p.odoo_version
     if not await T(rt.db_exists, sdb):
-        out(f"ERRORE: il database di {src.name} non c'e': niente da migrare")
+        out(f"ERROR: the database of {src.name} does not exist: nothing to migrate")
         return 1
     contract = (contract or "").strip() or await T(contract_of, sdb)
     if not contract:
-        out("ERRORE: il database di produzione non ha un codice di abbonamento Enterprise "
-            "(database.enterprise_code): registralo in Odoo o scrivilo nella richiesta di migrazione")
+        out("ERROR: the production database has no Enterprise subscription code "
+            "(database.enterprise_code): register it in Odoo or write it in the upgrade request")
         return 1
     rel, wd = work_rel(p.name, build_id), work_dir(p.name, build_id)
     # no mkdir here: Postgres creates the folder while dumping (as its own user, so that it can write)
-    out(f"Migrazione a Odoo {target} del database di {src.name}: copia da mandare al servizio di Odoo")
+    out(f"Upgrade to Odoo {target} of the database of {src.name}: copy to send to the Odoo service")
     try:
         await T(rt.dump_db, sdb, f"{rel}/{ORIGIN}")
-        out("Invio al servizio di migrazione di Odoo: può durare da qualche minuto a qualche ora")
+        out("Sending to Odoo's upgrade service: it can take from a few minutes to a few hours")
         dump = await run_service(wd, target, contract, out)
         if not dump:
-            out("ERRORE: migrazione non riuscita: i dettagli sono nelle righe 'upgrade:' qui sopra")
+            out("ERROR: upgrade failed: the details are in the 'upgrade:' lines above")
             return 1
-        out(f"Database migrato ricevuto ({dump}): lo ripristino su questo branch")
+        out(f"Upgraded database received ({dump}): restoring it on this branch")
         await T(rt.restore_db, db, f"{rel}/{dump}")
         if settings.runtime != "fake":
             await backups.copy_filestore(p.name, src.name, p.name, b.name, out)
@@ -142,7 +142,7 @@ async def migrate(p, b, src, build_id: int, contract: str | None, out: Callable[
     finally:
         _clean(wd)
     if (wd / REPORT).is_file():
-        out("Rapporto della migrazione pronto: scaricalo dalla scheda Branch")
+        out("Upgrade report ready: download it from the Branch tab")
     return 0
 
 
@@ -164,24 +164,24 @@ async def migrate_production(p, b, build_id: int, contract: str | None, out: Cal
     target = p.odoo_version
     contract = (contract or "").strip() or await T(contract_of, db)
     if not contract:
-        out("ERRORE: il database di produzione non ha un codice di abbonamento Enterprise "
-            "(database.enterprise_code): registralo in Odoo o scrivilo nella richiesta di migrazione")
+        out("ERROR: the production database has no Enterprise subscription code "
+            "(database.enterprise_code): register it in Odoo or write it in the upgrade request")
         return None
     rel, wd = work_rel(p.name, build_id), work_dir(p.name, build_id)
-    out(f"Migrazione della produzione a Odoo {target}: copia del database com'è adesso, a sito fermo")
+    out(f"Production upgrade to Odoo {target}: copying the database as it is now, with the site stopped")
     try:
         await T(rt.dump_db, db, f"{rel}/{ORIGIN}")
-        out("Invio al servizio di migrazione di Odoo (modalità produzione): può durare da qualche minuto a qualche ora")
+        out("Sending to Odoo's upgrade service (production mode): it can take from a few minutes to a few hours")
         dump = await run_service(wd, target, contract, out, mode="production")
         if not dump:
-            out("ERRORE: migrazione non riuscita: i dettagli sono nelle righe 'upgrade:' qui sopra")
+            out("ERROR: upgrade failed: the details are in the 'upgrade:' lines above")
             return None
-        out(f"Database migrato ricevuto ({dump}): lo preparo accanto a quello attuale")
+        out(f"Upgraded database received ({dump}): preparing it next to the current one")
         await T(rt.restore_db, new, f"{rel}/{dump}")
         if settings.runtime != "fake":
             await backups.merge_filestore(p.name, b.name, wd / "filestore", out)
     finally:
         _clean(wd)
     if (wd / REPORT).is_file():
-        out("Rapporto della migrazione pronto: scaricalo dalla scheda Branch")
+        out("Upgrade report ready: download it from the Branch tab")
     return new
