@@ -274,7 +274,7 @@ def installable(repo_dir: Path, other_available: set[str]) -> tuple[list[str], d
                 continue
             for dep in d:
                 if dep in skipped:
-                    skipped[m] = f"dipende da {dep}, saltato"
+                    skipped[m] = f"depends on {dep}, saltato"
                 elif dep not in deps and dep not in other_available:
                     skipped[m] = f"manca il modulo {dep}"
                 else:

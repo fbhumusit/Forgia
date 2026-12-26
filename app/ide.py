@@ -472,5 +472,5 @@ async def close_for_build(p, b, log) -> None:
     rt = get_runtime()
     n = names.container(p.name, b.name) + "-ide"
     if await asyncio.to_thread(rt.status, n) == "running":
-        log("Editor online chiuso per la build: riaprilo dalla console quando la build è finita")
+        log("Online editor closed for the build: reopen it from the console when the build is finished")
     await asyncio.to_thread(rt.remove, n)

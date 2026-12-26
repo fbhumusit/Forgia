@@ -126,7 +126,7 @@ async def stop_builds(branch_ids: list[int], timeout: float = 30) -> None:
         await asyncio.wait(tasks, timeout=timeout)
 
 
-DROPPED = "Database e file dell'istanza rimossi"
+DROPPED = "Database and instance files removed"
 
 
 def _instance_containers(p, b) -> list[str]:
@@ -162,14 +162,14 @@ async def run_build(build_id: int, restore_backup_id: int | None = None, reset_d
                     bd = s.get(Build, build_id)
                     b, p = snapshot(bd.branch), snapshot(bd.branch.project)
                     odoo.apply_branch(p, b)
-                log.write(f"Progetto {p.name} · branch {b.name} ({b.stage}) · riavvio sul server promosso")
+                log.write(f"Project {p.name} · branch {b.name} ({b.stage}) · restart on the promoted server")
                 status = await _revive(p, b, log)
             else:
                 status = await _pipeline(build_id, log, restore_backup_id, reset_db, import_file, upgrade_contract,
                                          upgrade_target)
             if import_file and delete_import and status != "failed":
                 (imports_dir() / import_file).unlink(missing_ok=True)
-                log.write(f"File {import_file} eliminato per liberare spazio")
+                log.write(f"File {import_file} deleted to free up space")
         except asyncio.CancelledError:  # stopped on purpose (branch or project being deleted)
             cancelled = True
             raise
@@ -307,7 +307,7 @@ async def _init_db(p, b, modules: list[str], base_deps: list[str], with_demo: bo
     rt, T = get_runtime(), asyncio.to_thread
     db = names.db_name(p.name, b.name)
     if base_deps and modules:
-        log.write(f"Passo 1: {len(base_deps)} moduli di Odoo/Enterprise richiesti dalle personalizzazioni")
+        log.write(f"Step 1: {len(base_deps)} Odoo/Enterprise modules required by the customizations")
         rc, _ = await _odoo(p, b, odoo.init_cmd(p, b, base_deps, with_demo=with_demo, tests=False), log)
         if rc != 0:
             return rc
@@ -325,7 +325,7 @@ async def _init_db(p, b, modules: list[str], base_deps: list[str], with_demo: bo
             await T(rt.copy_db, db, snapshot)
             have_snapshot = True
         while True:
-            log.write(f"Passo 2: {len(todo)} moduli del repository")
+            log.write(f"Step 2: {len(todo)} repository modules")
             start = len(log.lines)
             rc, _ = await _odoo(p, b, odoo.init_cmd(p, b, todo, with_demo=with_demo, tests=tests,
                                                     test_tags=test_tags), log)
@@ -347,10 +347,10 @@ async def _init_db(p, b, modules: list[str], base_deps: list[str], with_demo: bo
             drop = _dependents(bad, todo, repo_dir) & set(todo)
             for m in sorted(drop):
                 skipped[m] = ("installation error" + (f" -> {reason}" if reason else "")) if m == bad \
-                    else f"dipende da {bad}"
+                    else f"depends on {bad}"
             todo = [m for m in todo if m not in drop]
             log.write(f"WARNING: skipping {bad}" + (f" and {len(drop) - 1} modules that depend on it" if len(drop) > 1 else "")
-                      + "; riparto dal passo 1 salvato")
+                      + "; restarting from the saved step 1")
             await T(rt.drop_db, db)
             await T(rt.copy_db, snapshot, db)
     finally:
@@ -363,9 +363,9 @@ async def _init_db(p, b, modules: list[str], base_deps: list[str], with_demo: bo
         for m, why in sorted(roots.items()):
             log.write(f"  * {m}: {why}")
         for root in sorted(roots):
-            deps = sorted(m for m, w in skipped.items() if w == f"dipende da {root}")
+            deps = sorted(m for m, w in skipped.items() if w == f"depends on {root}")
             if deps:
-                log.write(f"  - saltati perche' dipendono da {root}: {', '.join(deps)}")
+                log.write(f"  - skipped because they depend on {root}: {', '.join(deps)}")
     return rc
 
 
@@ -393,7 +393,7 @@ async def _update(p, b, modules: list[str], log: BuildLog) -> int:
     owners = sorted({r[0] for r in rows if r and r[0]} - set(modules))
     if not owners:
         return rc
-    log.write(f"Tabelle mancanti per {', '.join(missing)}: aggiorno anche {', '.join(owners)} per crearle")
+    log.write(f"Missing tables for {', '.join(missing)}: also updating {', '.join(owners)} to create them")
     rc2, _ = await _odoo(p, b, odoo.update_cmd(p, b, owners), log)
     if rc2 != 0:
         log.errors += 1
@@ -457,7 +457,7 @@ async def start_service(p, b, log: BuildLog) -> bool:
         from . import slowlog
         try:  # a database created or restored by this build does not have its threshold yet
             await asyncio.to_thread(slowlog.apply, names.db_name(p.name, b.name), b.slow_ms)
-            log.write(f"Query lente registrate da {b.slow_ms} ms: scheda Query lente")
+            log.write(f"Slow queries logged from {b.slow_ms} ms: Slow queries tab")
         except Exception as e:  # noqa: BLE001 - not fatal
             log.write(f"WARNING: slow-query threshold not applied: {e}")
     if odoo.mail_args(p, b):
@@ -472,7 +472,7 @@ async def start_service(p, b, log: BuildLog) -> bool:
             try:
                 r = await c.get(f"http://{cname}:8069/web/login")
                 if r.status_code < 500:
-                    log.write("Controllo di salute superato")
+                    log.write("Health check passed")
                     return True
             except httpx.HTTPError:
                 pass
@@ -516,13 +516,13 @@ async def _python_requirements(p, src, extra: list[str], log: BuildLog) -> None:
     tag = f"forgia-{p.name}:{p.odoo_version}-{hashlib.sha1(recipe).hexdigest()[:10]}"
     if not await asyncio.to_thread(rt.image_exists, tag):
         if extra:
-            log.write(f"Librerie dichiarate nei moduli: {', '.join(extra)}")
-        log.write(f"Preparo l'immagine con le librerie Python: {tag}")
+            log.write(f"Libraries declared in the modules: {', '.join(extra)}")
+        log.write(f"Preparing the image with the Python libraries: {tag}")
         files = {"Dockerfile": odoo.requirements_dockerfile(base).encode(), "requirements.txt": data,
                  "extra.txt": extra_txt, "install-requirements.sh": odoo.REQUIREMENTS_SCRIPT.encode()}
         await asyncio.to_thread(rt.build_image, tag, files, log.threadsafe())
     else:
-        log.write(f"Librerie Python gia' pronte nell'immagine {tag}")
+        log.write(f"Python libraries already in the image {tag}")
     p.custom_image = tag
 
 
@@ -531,7 +531,7 @@ async def _restore(p, b, backup_id: int, log: BuildLog) -> None:
         bk = s.get(Backup, backup_id)
         rel = bk.rel_path
     rt = get_runtime()
-    log.write(f"Ripristino del backup {rel}")
+    log.write(f"Restoring backup {rel}")
     await asyncio.to_thread(rt.restore_db, names.db_name(p.name, b.name), rel + ".dump")
     if settings.runtime != "fake":
         await backups.restore_filestore(p.name, b.name, rel, log.write)
@@ -545,7 +545,7 @@ def imports_dir():
 async def _import_odoosh(p, b, file: str, log: BuildLog) -> int:
     """Replace the branch database and files with those of an Odoo.sh backup zip."""
     rt = get_runtime()
-    log.write(f"Importazione da Odoo.sh: {file}")
+    log.write(f"Import from Odoo.sh: {file}")
     await _drop_database(p, b, log)
     vols = {**odoo.volumes(p, b), str(imports_dir()): {"bind": "/imports", "mode": "ro"}}
     return await asyncio.to_thread(
@@ -595,7 +595,7 @@ def _dev_selection(p, b, modules: list[str], base_deps: list[str], log: BuildLog
     chosen = [m for m in modules if m in closure]
     left_out = sorted(m for m in closure & in_repo if m not in set(modules))
     deps = sorted(m for m in closure if m not in in_repo and m != "base")
-    log.write(f"Moduli scelti per questo branch: {', '.join(wanted)}")
+    log.write(f"Modules chosen for this branch: {', '.join(wanted)}")
     log.write(f"Installing {len(chosen)} repository modules ({', '.join(chosen) or 'none'}) "
               f"and {len(deps)} Odoo/Enterprise modules ({', '.join(deps) or 'none'})")
     if left_out:
@@ -618,8 +618,8 @@ async def _changed_modules(p, b, src, modules: list[str], prev_commit: str | Non
     since = (prev_commit or "")[:7]
     touched = odoo.modules_touched(src, odoo.addons_dir(p, b), paths, modules)
     if touched:
-        log.write(f"Modifiche dal commit {since}: aggiorno solo {len(touched)} moduli su {len(modules)} "
-                  f"({', '.join(touched)}); Odoo aggiorna anche i moduli installati che ne dipendono")
+        log.write(f"Changes since commit {since}: updating only {len(touched)} of {len(modules)} modules "
+                  f"({', '.join(touched)}); Odoo also updates the installed modules that depend on them")
     else:
         log.write(f"No module changed since commit {since} ({len(paths)} files changed outside the modules): "
                   "no update, restart only")
@@ -672,12 +672,12 @@ async def _pipeline(build_id: int, log: BuildLog, restore_backup_id: int | None,
     if upgrade_prod:
         p.odoo_version = upgrade_target   # image, Enterprise and modules of the new version from here on
     db, cname = names.db_name(p.name, b.name), names.container(p.name, b.name)
-    log.write(f"Progetto {p.name} · branch {b.name} ({b.stage}) · Odoo {p.odoo_version} {p.edition}")
+    log.write(f"Project {p.name} · branch {b.name} ({b.stage}) · Odoo {p.odoo_version} {p.edition}")
     if b.stage == "dev" and getattr(b, "odoo_version", ""):
-        log.write(f"Versione di Odoo scelta per questo branch: {p.odoo_version}")
+        log.write(f"Odoo version chosen for this branch: {p.odoo_version}")
     if odoo.pin_active(b):
         until = odoo.pin_until(b).strftime("%d/%m/%Y")
-        log.write(f"Revisione di Odoo bloccata fino al {until}: {b.pin_image}"
+        log.write(f"Odoo revision pinned until {until}: {b.pin_image}"
                   + (f", Enterprise {b.pin_enterprise}" if b.pin_enterprise else ""))
     if p.edition == "enterprise" and settings.enterprise_dir and (b.stage == "dev" or upgrade_prod) \
             and not (odoo.enterprise_dir(p) / "web_enterprise").is_dir():
@@ -704,7 +704,7 @@ async def _pipeline(build_id: int, log: BuildLog, restore_backup_id: int | None,
         log.write(f"WARNING: cannot fix the permissions of the attachment files: {e}")
     rc, pre_backup, fresh = 0, None, False
     if reset_db and not restore_backup_id:
-        log.write("Richiesto: ricreare il database da zero")
+        log.write("Requested: recreate the database from scratch")
         if b.stage == "prod" and await T(rt.db_exists, db):
             await backups.backup(p.id, p.name, b.name, "pre-deploy", log.write)
         await _drop_database(p, b, log)
@@ -765,7 +765,7 @@ async def _pipeline(build_id: int, log: BuildLog, restore_backup_id: int | None,
             rc = await _update(p, b, modules, log)
 
     elif b.stage == "dev" and getattr(b, "upgraded_db", False) and await T(rt.db_exists, db):
-        log.write("Sviluppo: database migrato dal servizio di Odoo, lo tengo e aggiorno i moduli")
+        log.write("Development: database migrated by the Odoo service, keeping it and updating the modules")
         if modules:
             urc = await _update(p, b, modules, log)
             if urc != 0:
@@ -775,7 +775,7 @@ async def _pipeline(build_id: int, log: BuildLog, restore_backup_id: int | None,
 
     elif b.stage == "dev" and dev_mode in ("keep", "prod") and not (dev_mode == "prod" and b.refresh_from_prod) \
             and await T(rt.db_exists, db):
-        log.write("Sviluppo: database mantenuto tra le build, aggiorno i moduli"
+        log.write("Development: database kept between builds, updating the modules"
                   + (" (copy of production)" if dev_mode == "prod" else ""))
         if {"on": True, "off": False}.get(b.test_mode or "project", p.run_tests):
             log.write("Tests not run: they only run on a new database (Recreate database from scratch)")
@@ -785,7 +785,7 @@ async def _pipeline(build_id: int, log: BuildLog, restore_backup_id: int | None,
             rc = await _update(p, b, modules, log)
 
     elif b.stage == "dev" and dev_mode != "prod":
-        log.write("Sviluppo: nuovo database con dati dimostrativi")
+        log.write("Development: new database with demo data")
         for n in _instance_containers(p, b):
             await T(rt.remove, n)
         await T(rt.drop_db, db)
@@ -795,13 +795,13 @@ async def _pipeline(build_id: int, log: BuildLog, restore_backup_id: int | None,
         if not tests:
             log.write("Tests disabled for this branch" if b.test_mode == "off" else "Tests disabled in the project")
         elif b.test_tags:
-            log.write(f"Test con i test tag del branch: {b.test_tags}")
+            log.write(f"Tests with the branch's test tags: {b.test_tags}")
         rc = await _init_db(p, b, modules, base_deps, with_demo=True, tests=tests, log=log,
                             repo_dir=odoo.addons_dir(p, b), test_tags=b.test_tags or "")
 
     elif b.stage in ("staging", "dev"):  # staging, or development starting from a copy of production
         copied = False
-        label = "Staging" if b.stage == "staging" else "Sviluppo"
+        label = "Staging" if b.stage == "staging" else "Development"
         if b.refresh_from_prod or not await T(rt.db_exists, db):
             copied = True
             if prod and not await _prod_ready(prod, log):
@@ -811,7 +811,7 @@ async def _pipeline(build_id: int, log: BuildLog, restore_backup_id: int | None,
                           "has already worked: not creating an empty copy. Check System > Space.")
                 return "failed"
             if prod and await T(rt.db_exists, names.db_name(p.name, prod.name)):
-                log.write(f"{label}: copia del database di produzione ({prod.name})")
+                log.write(f"{label}: copying the production database ({prod.name})")
                 await T(rt.copy_db, names.db_name(p.name, prod.name), db)
                 if settings.runtime != "fake":
                     await backups.copy_filestore(p.name, prod.name, p.name, b.name, log.write)
@@ -847,7 +847,7 @@ async def _pipeline(build_id: int, log: BuildLog, restore_backup_id: int | None,
                       "If you really want to start over from an empty database use 'Recreate database from scratch'.")
             return "failed"
         if not await T(rt.db_exists, db):
-            log.write("Produzione: creazione del database")
+            log.write("Production: creating the database")
             fresh = True
             rc = await _init_db(p, b, modules, base_deps, with_demo=False, tests=False, log=log,
                             repo_dir=odoo.addons_dir(p, b))
@@ -861,7 +861,7 @@ async def _pipeline(build_id: int, log: BuildLog, restore_backup_id: int | None,
     if rc != 0:
         log.write(f"ERROR: Odoo exited with code {rc}")
         if fresh:
-            log.write("Il database appena creato e' incompleto: lo rimuovo, la prossima build ripartira' da zero")
+            log.write("The newly created database is incomplete: removing it, the next build will start from scratch")
             await _drop_database(p, b, log)
         if b.stage == "prod" and pre_backup:
             log.write("Rollback: restoring the backup and the previous version")
@@ -914,7 +914,7 @@ async def _upgrade_production(p, b, build_id: int, old_version: str, contract: s
         log.write(f"ERROR: {e}")
         return await _back_to_old(p, b, old_version, src, prev_commit, log, swapped=swapped)
     await T(_upgraded_project, p.id, b.id, target)
-    log.write(f"Produzione migrata a Odoo {target}")
+    log.write(f"Production upgraded to Odoo {target}")
     await T(rt.drop_db, old)
     if p.repo and sha:
         await _move_github_branch(p, b, sha, log)
@@ -926,7 +926,7 @@ async def _back_to_old(p, b, old_version: str, src, prev_commit: str | None, log
     """Production as it was before the upgrade: its database, its Odoo version, its code."""
     rt, T = get_runtime(), asyncio.to_thread
     db = names.db_name(p.name, b.name)
-    log.write(f"Ritorno indietro: la produzione riparte su Odoo {old_version} com'era prima")
+    log.write(f"Rollback: production restarts on Odoo {old_version} as it was before")
     try:
         await T(rt.stop, names.container(p.name, b.name))
         if swapped:
@@ -966,7 +966,7 @@ async def _move_github_branch(p, b, sha: str, log: BuildLog) -> None:
     code, data = await github.call(p.git_token, "PATCH", f"/repos/{p.repo}/git/refs/heads/{b.name}",
                                    {"sha": sha, "force": False})
     if code == 200:
-        log.write(f"GitHub: il branch {b.name} ora punta al commit migrato {sha[:7]}")
+        log.write(f"GitHub: branch {b.name} now points to the migrated commit {sha[:7]}")
     else:
         log.errors += 1
         msg = (data or {}).get("message", "") if isinstance(data, dict) else ""
@@ -1035,7 +1035,7 @@ async def _rename(build_id: int, new: str, log: BuildLog) -> bool:
         s.commit()
     old = b.name
     old_db, new_db = names.db_name(p.name, old), names.db_name(p.name, new)
-    log.write(f"Rinomina del branch {old} in {new} (progetto {p.name})")
+    log.write(f"Renaming branch {old} to {new} (project {p.name})")
     if not await gitops.branch_exists(p, new):
         raise RuntimeError(f"on GitHub ({p.repo}) there is no branch {new}: rename or create it there first")
     if await T(rt.db_exists, new_db):
@@ -1045,7 +1045,7 @@ async def _rename(build_id: int, new: str, log: BuildLog) -> bool:
         log.write("Safety backup before the rename")
         await backups.backup(p.id, p.name, old, "pre-rename", log.threadsafe())
     cname = names.container(p.name, old)
-    log.write("Fermo l'istanza")
+    log.write("Stopping the instance")
     try:
         for n in (cname, cname + "-task", cname + "-fs", cname + "-ide"):
             await T(rt.remove, n)
@@ -1053,7 +1053,7 @@ async def _rename(build_id: int, new: str, log: BuildLog) -> bool:
             log.write(f"Database: {old_db} -> {new_db}")
             await T(rt.rename_db, old_db, new_db)
             try:
-                log.write("Copio i file allegati sul nuovo nome")
+                log.write("Copying the attachment files to the new name")
                 await backups.copy_filestore(p.name, old, p.name, new, log.threadsafe())
             except Exception:
                 log.write("Copy failed: restoring the database under its previous name")

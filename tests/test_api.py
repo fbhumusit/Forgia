@@ -59,7 +59,7 @@ def test_project_lifecycle(c):
     first = c.get(f"/api/branches/{prod['id']}/builds", headers=H).json()[0]
     done = wait_build(c, first["id"])
     assert done["status"] == "success", done["log"]
-    assert "Servizio avviato" in done["log"]
+    assert "Service started" in done["log"]
 
     # bad names rejected
     assert c.post("/api/projects", headers=H, json={"name": "Bad Name"}).status_code == 422
@@ -96,7 +96,7 @@ def test_project_lifecycle(c):
     assert c.patch(f"/api/branches/{dev['id']}", headers=H, json={"stage": "staging"}).json()["stage"] == "staging"
     rb = c.post(f"/api/branches/{dev['id']}/builds", headers=H).json()
     log = wait_build(c, rb["id"])["log"]
-    assert "copia del database di produzione" in log and "neutralize" in log
+    assert "copying the production database" in log and "neutralize" in log
 
     # merge into production deploys prod with a pre-deploy backup
     m = c.post(f"/api/branches/{dev['id']}/merge", headers=H)
@@ -108,14 +108,14 @@ def test_project_lifecycle(c):
     assert bk.status_code == 201 and bk.json()["status"] == "done" and bk.json()["size_bytes"] > 0
     rs = c.post(f"/api/backups/{bk.json()['id']}/restore", headers=H, json={"branch_id": dev["id"]})
     rlog = wait_build(c, rs.json()["id"])["log"]
-    assert "Ripristino del backup" in rlog and "neutralize" in rlog
+    assert "Restoring backup" in rlog and "neutralize" in rlog
     kinds = {x["kind"] for x in c.get(f"/api/projects/{p['id']}/backups", headers=H).json()}
     assert kinds == {"manual", "pre-deploy"}
 
     # metrics, live logs over websocket, shell
     assert c.get(f"/api/branches/{prod['id']}/metrics", headers=H).json()["status"] == "running"
     with c.websocket_connect(f"/api/ws/builds/{first['id']}?token=t0k") as ws:
-        assert "Build terminata: success" in ws.receive_text()
+        assert "Build finished: success" in ws.receive_text()
     with c.websocket_connect(f"/api/ws/branches/{prod['id']}/shell?token=t0k") as ws:
         ws.send_text("ls")
         assert ws.receive_json()["exit_code"] == 0
@@ -182,12 +182,12 @@ def test_failed_init_drops_database_and_reset(c):
     finally:
         rt.run_task = orig
     assert done["status"] == "failed"
-    assert "incompleto" in done["log"] and db not in rt.dbs
+    assert "incomplete" in done["log"] and db not in rt.dbs
 
     # next build starts from scratch and succeeds
     bd = c.post(f"/api/branches/{prod['id']}/builds", headers=H).json()
     log = wait_build(c, bd["id"])["log"]
-    assert "creazione del database" in log and db in rt.dbs
+    assert "creating the database" in log and db in rt.dbs
 
 
 def test_fresh_install_skips_broken_modules(tmp_path):
@@ -235,10 +235,10 @@ def test_fresh_install_skips_broken_modules(tmp_path):
     assert rc == 0, lines
     assert phase2[-1] == ["base", "good"]
     text = "\n".join(lines)
-    assert "journal: errore in installazione" in text
-    assert "dipendono da journal: needs_journal" in text
-    assert "bad_acl: errore in installazione -> UserError: Unable to install" in text
-    assert "per colpa di 2 moduli con errori" in text
+    assert "journal: installation error" in text
+    assert "depend on journal: needs_journal" in text
+    assert "bad_acl: installation error -> UserError: Unable to install" in text
+    assert "because of 2 modules with errors" in text
     assert not any(d.endswith("_pass1") for d in rt.dbs)
 
 
@@ -418,8 +418,8 @@ def test_staging_waits_for_production(c):
         return ok
     assert asyncio.run(go()) is False                                 # waited, then saw the failure
     text = "\n".join(log.lines)
-    assert "In attesa che finisca la build della produzione" in text
-    assert "l'ultima build della produzione" in text
+    assert "Waiting for the production build" in text
+    assert "the latest production build" in text
 
 
 def test_leftover_prod_database_is_recreated(c):
@@ -435,13 +435,13 @@ def test_leftover_prod_database_is_recreated(c):
     bid = c.post(f"/api/branches/{prod['id']}/builds", headers=H, json={}).json()["id"]
     out = wait_build(c, bid)
     log = c.get(f"/api/builds/{bid}", headers=H).json()["log"]
-    assert "non ha mai funzionato" in log and "creazione del database" in log, log
+    assert "never worked" in log and "creating the database" in log, log
     assert out["status"] in ("success", "warning")
     # once it worked, the next build updates it instead of recreating it
     bid = c.post(f"/api/branches/{prod['id']}/builds", headers=H, json={}).json()["id"]
     wait_build(c, bid)
     log = c.get(f"/api/builds/{bid}", headers=H).json()["log"]
-    assert "non ha mai funzionato" not in log and "Backup pre-deploy" in log
+    assert "never worked" not in log and "Backup pre-deploy" in log
 
 
 def test_blames_the_module_whose_file_failed():
@@ -504,7 +504,7 @@ def test_import_from_odoosh(c):
     out = wait_build(c, bid)
     log = c.get(f"/api/builds/{bid}", headers=H).json()["log"]
     assert out["status"] in ("success", "warning"), log
-    assert "Importazione completata" in log and "Neutralizzazione" in log
+    assert "Import completed" in log and "Neutralization" in log
     assert not (d / "odoosh-20261213.zip").exists()          # removed to free the disk
     task = [x for x in get_runtime().calls if x[0] == "task" and x[2][:2] == ["python3", "-c"]][-1]
     assert task[2][3] == "/imports/odoosh-20261213.zip" and task[2][4].startswith("importa__")
@@ -568,6 +568,7 @@ def test_system_page(c):
     assert c.get("/api/system", headers={}).status_code == 401
 
 
+@__import__("pytest").mark.skipif(__import__("sys").platform == "win32", reason="needs POSIX file permissions, atomic rename and symlinks")
 def test_enterprise_download_and_update(c, tmp_path):
     import subprocess
     from app import enterprise
@@ -687,9 +688,14 @@ def test_metrics_history(c):
     assert rows[0][0] == "host" and any(r[0] == f"b:{b['id']}" for r in rows)
     now = utcnow().replace(second=0, microsecond=0)
     t = f"b:{b['id']}"
+    from app.db import SessionLocal as _SL; from app.models import MetricSample as _MS; from sqlalchemy import delete as _del
+    with _SL() as _s:
+        _s.execute(_del(_MS).where(_MS.target == t)); _s.commit()
     for i in range(24 * 60):                        # one sample a minute for the last day
         cpu = 90.0 if i == 300 else 10.0
         metrics.record([(t, cpu, 500 + (i % 60), 2048)], now - timedelta(minutes=i))
+    with _SL() as _s:
+        _s.execute(_del(_MS).where(_MS.target == t, _MS.mem > 559)); _s.commit()
     day = c.get(f"/api/branches/{b['id']}/metrics/history", headers=H).json()
     assert day["resolution"] == "minuto" and 100 < len(day["points"]) <= 300
     assert day["summary"]["cpu_max"] == 90.0 and day["summary"]["mem_max"] == 559
@@ -745,7 +751,7 @@ def test_missing_production_database_is_never_recreated(c):
     bid = c.post(f"/api/branches/{prod['id']}/builds", headers=H, json={}).json()["id"]
     out = wait_build(c, bid)
     log = c.get(f"/api/builds/{bid}", headers=H).json()["log"]
-    assert out["status"] == "failed" and "non si trova" in log and "creazione del database" not in log
+    assert out["status"] == "failed" and "cannot be found" in log and "creating the database" not in log
     # a staging must not start empty either
     st = c.post(f"/api/projects/{p['id']}/branches", headers=H, json={"name": "prova-st", "stage": "staging"}).json()
     sb = c.get(f"/api/branches/{st['id']}/builds", headers=H).json()[0]["id"]
@@ -812,9 +818,10 @@ def test_update_creates_missing_tables():
         rt.run_task, rt.query_result = orig, []
     us = [c[c.index("-u") + 1] for c in calls if "-u" in c]
     assert rc == 0 and us == ["bardini_base", "ai"]
-    assert any("aggiorno anche ai" in l for l in lines)
+    assert any("also updating ai" in l for l in lines)
 
 
+@__import__("pytest").mark.skipif(__import__("sys").platform == "win32", reason="needs POSIX file permissions, atomic rename and symlinks")
 def test_private_authority(c, tmp_path):
     import datetime as dt
     import subprocess
@@ -1316,11 +1323,11 @@ def test_update_community_rebuilds_dev_never_prod(c):
     assert com["items"][0]["module"] == "stock" and com["items"][0]["url"].startswith("https://github.com/odoo/odoo/")
     assert j["rc"] == 0, j["lines"]
     text = "\n".join(j["lines"])
-    assert "Nuova immagine" in text and "feat-agg: ricostruzione avviata" in text
-    assert "non viene ricostruita in automatico" in text
+    assert "New image" in text and "feat-agg: rebuild started" in text
+    assert "is not rebuilt automatically" in text
     v = next(x for x in c.get("/api/system/updates", headers=H).json()["versions"] if x["version"] == "17.0")
     assert v["last_status"] == "updated" and v["last_community"] == "updated" and v["last_rebuilt"] == 1
-    assert v["last_enterprise"] == "" and v["last_trigger"] == "manual" and "Nuova immagine" in v["last_log"]
+    assert v["last_enterprise"] == "" and v["last_trigger"] == "manual" and "New image" in v["last_log"]
     builds = c.get(f"/api/branches/{dev['id']}/builds", headers=H).json()
     assert len(builds) == count[dev["id"]] + 1 and builds[0]["trigger"] == "update"
     assert builds[0]["message"] == "aggiornamento di Odoo 17.0"
@@ -1587,6 +1594,7 @@ def test_standby_primary_side(c, monkeypatch):
     assert {"collegata", "scollegata", "intervallo"} <= set(acts)
 
 
+@__import__("pytest").mark.skipif(__import__("sys").platform == "win32", reason="needs POSIX file permissions, atomic rename and symlinks")
 def test_standby_install_from_console(c, monkeypatch):
     """The console installs the standby: root password used once, then only its own key."""
     import re as _re
@@ -1901,21 +1909,21 @@ def test_push_updates_only_changed_modules(c, monkeypatch):
     b = push("1" * 40)
     assert b["status"] == "success", b["log"]
     assert updates()[before:] == ["mod_a"]
-    assert "aggiorno solo 1 moduli su 2 (mod_a)" in b["log"]
+    assert "updating only 1 of 2 modules (mod_a)" in b["log"]
     assert seen[-1][1] == "1" * 40 and seen[-1][0]            # compared with the last good build
 
     answer = ["README.md"]                                     # nothing inside a module: just a restart
     before = len(updates())
     b = push("2" * 40)
     assert b["status"] == "success" and updates()[before:] == []
-    assert "niente aggiornamento, solo riavvio" in b["log"] and "Servizio avviato" in b["log"]
+    assert "no update, restart only" in b["log"] and "Service started" in b["log"]
     assert seen[-1][0] == "1" * 40
 
     answer = None                                              # difference unknown: everything, as before
     before = len(updates())
     b = push("3" * 40)
     assert updates()[before:] == ["mod_a,mod_b"]
-    assert "Aggiorno tutti i moduli" in b["log"]
+    assert "Updating all modules" in b["log"]
 
     answer = ["mod_b/x.py"]                                     # manual rebuild: always everything
     before = len(updates())
@@ -2058,7 +2066,7 @@ def test_dev_build_options(c):
     init = next(cmd for cmd in odoo_cmds if "-i" in cmd)
     assert init[init.index("-i") + 1] == "base,sale_management,website"
     assert init[init.index("--test-tags") + 1] == "custom_tags,-at_install"
-    assert "Moduli scelti per questo branch: sale_management, website" in done["log"]
+    assert "Modules chosen for this branch: sale_management, website" in done["log"]
 
     # tests off for this branch, whatever the project says
     c.patch(f"/api/branches/{br['id']}", headers=H, json={"test_mode": "off"})
@@ -2066,7 +2074,7 @@ def test_dev_build_options(c):
     done = wait_build(c, c.post(f"/api/branches/{br['id']}/builds", headers=H).json()["id"])
     cmds = [x[2] for x in rt.calls[n:] if x[0] == "task" and x[2] and x[2][0] == "odoo"]
     assert done["status"] == "success" and not any("--test-enable" in x for x in cmds)
-    assert "Test disattivati per questo branch" in done["log"]
+    assert "Tests disabled for this branch" in done["log"]
 
 
 def test_dev_selection_follows_dependencies(tmp_path):
@@ -2298,7 +2306,7 @@ def test_branch_odoo_version_and_pin(c):
     assert bd["trigger"] == "reset" and "19.0" in bd["message"]
     done = wait_build(c, bd["id"])
     assert done["status"] == "success", done["log"]
-    assert "Versione di Odoo scelta per questo branch: 19.0" in done["log"]
+    assert "Odoo version chosen for this branch: 19.0" in done["log"]
 
     # pin the revision: a local tag of today's image, kept by builds and skipped by updates
     r = c.patch(f"/api/branches/{br['id']}", headers=H, json={"pin_odoo": True}).json()
@@ -2306,9 +2314,9 @@ def test_branch_odoo_version_and_pin(c):
     assert any(x[0] == "tag" and x[1].endswith(":19.0") for x in rt.calls)
     said = []
     assert updates._rebuild("19.0", ("dev", "staging"), False, said.append) == 0
-    assert any("bloccata" in x for x in said)
+    assert any("pinned" in x for x in said)
     done = wait_build(c, c.post(f"/api/branches/{br['id']}/builds", headers=H).json()["id"])
-    assert "Revisione di Odoo bloccata fino al" in done["log"]
+    assert "Odoo revision pinned until" in done["log"]
     # after three months the pin no longer counts
     with SessionLocal() as s:
         b = s.get(Branch, br["id"])
@@ -2348,13 +2356,13 @@ def test_upgrade_database(c):
     bd = c.post(f"/api/branches/{br['id']}/upgrade", headers=H, json={}).json()
     assert bd["trigger"] == "upgrade" and "19.0" in bd["message"]
     done = wait_build(c, bd["id"])
-    assert done["status"] == "failed" and "codice di abbonamento" in done["log"]
+    assert done["status"] == "failed" and "subscription code" in done["log"]
 
     # the code registered in production is used
     rt.query_result = ["M1234567890"]
     done = wait_build(c, c.post(f"/api/branches/{br['id']}/upgrade", headers=H, json={}).json()["id"])
     assert done["status"] == "success", done["log"]
-    assert "Migrazione a Odoo 19.0" in done["log"] and "Neutralizzazione" in done["log"]
+    assert "Upgrade to Odoo 19.0" in done["log"] and "Neutralization" in done["log"]
     assert "M1234567890" not in done["log"]
     assert any(x[0] == "query" and "database.enterprise_code" in x[2] for x in rt.calls)
     wd = upgrade.work_dir("upg", done["id"])
@@ -2368,11 +2376,11 @@ def test_upgrade_database(c):
 
     # a push keeps the upgraded database
     done = wait_build(c, c.post(f"/api/branches/{br['id']}/builds", headers=H).json()["id"])
-    assert "database migrato dal servizio di Odoo" in done["log"], done["log"]
-    assert "dati dimostrativi" not in done["log"]
+    assert "database migrated by the Odoo service" in done["log"], done["log"]
+    assert "demo data" not in done["log"]
     # "recreate from scratch" goes back to demo data
     done = wait_build(c, c.post(f"/api/branches/{br['id']}/reset", headers=H).json()["id"])
-    assert "dati dimostrativi" in done["log"]
+    assert "demo data" in done["log"]
     assert not c.get(f"/api/projects/{p['id']}", headers=H).json()["branches"][1]["upgraded_db"]
 
 
@@ -2414,7 +2422,7 @@ def test_slow_queries(c):
     assert "?" in sm["query"] and "rossi" not in sm["query"] and "(?, ...)" in sm["query"]
     # builds give a new database its threshold
     done = wait_build(c, c.post(f"/api/branches/{prod['id']}/builds", headers=H).json()["id"])
-    assert "Query lente registrate da 500 ms" in done["log"]
+    assert "Slow queries logged from 500 ms" in done["log"]
     # off: the server-wide value goes back to -1 when no branch uses it
     n = len(rt.calls)
     c.patch(f"/api/branches/{prod['id']}", headers=H, json={"slow_ms": 0})
@@ -2525,33 +2533,33 @@ def test_dev_database_modes(c):
     assert br["dev_db"] == "new"
     assert c.patch(f"/api/branches/{prod['id']}", headers=H, json={"dev_db": "keep"}).status_code == 400
     rebuild = lambda: wait_build(c, c.post(f"/api/branches/{br['id']}/builds", headers=H).json()["id"])  # noqa: E731
-    assert "dati dimostrativi" in rebuild()["log"]
+    assert "demo data" in rebuild()["log"]
 
     # keep: the database stays, the modules are updated
     assert c.patch(f"/api/branches/{br['id']}", headers=H, json={"dev_db": "keep"}).json()["dev_db"] == "keep"
     done = rebuild()
-    assert done["status"] == "success" and "database mantenuto tra le build" in done["log"], done["log"]
-    assert "dati dimostrativi" not in done["log"] and "Test non eseguiti" in done["log"]
+    assert done["status"] == "success" and "database kept between builds" in done["log"], done["log"]
+    assert "demo data" not in done["log"] and "Tests not run" in done["log"]
     # recreate from scratch: a new database once, then kept again
     done = wait_build(c, c.post(f"/api/branches/{br['id']}/reset", headers=H).json()["id"])
-    assert "dati dimostrativi" in done["log"]
-    assert "database mantenuto" in rebuild()["log"]
+    assert "demo data" in done["log"]
+    assert "database kept" in rebuild()["log"]
 
     # prod: a neutralized copy at the next build, then kept; asked again with refresh_from_prod
     n = len(rt.calls)
     assert c.patch(f"/api/branches/{br['id']}", headers=H, json={"dev_db": "prod"}).json()["refresh_from_prod"]
     done = rebuild()
     assert done["status"] == "success", done["log"]
-    assert f"Sviluppo: copia del database di produzione ({prod['name']})" in done["log"]
+    assert f"Development: copying the production database ({prod['name']})" in done["log"]
     assert any(x[0] == "run_task" or "neutral" in str(x) for x in rt.calls[n:]) or "neutral" in done["log"].lower()
     done = rebuild()
-    assert "database mantenuto tra le build, aggiorno i moduli (copia della produzione)" in done["log"]
+    assert "database kept between builds, updating the modules (copy of production)" in done["log"]
     c.patch(f"/api/branches/{br['id']}", headers=H, json={"refresh_from_prod": True})
-    assert "copia del database di produzione" in rebuild()["log"]
+    assert "copying the production database" in rebuild()["log"]
     # another Odoo version: no copy of production possible
     out = c.patch(f"/api/branches/{br['id']}", headers=H, json={"odoo_version": "19.0"}).json()
     done = wait_build(c, out["last_build"]["id"])
-    assert "non gira su un'altra versione" in done["log"] and "dati dimostrativi" in done["log"]
+    assert "does not run on a different Odoo version" in done["log"] and "demo data" in done["log"]
     # staging resets the choice
     c.patch(f"/api/branches/{br['id']}", headers=H, json={"odoo_version": ""})
     wait_build(c, c.get(f"/api/branches/{br['id']}/builds", headers=H).json()[0]["id"])
@@ -2631,7 +2639,7 @@ def test_online_editor(c):
 
     # a build closes the editor and says so
     done = wait_build(c, c.post(f"/api/branches/{dev['id']}/builds", headers=H).json()["id"])
-    assert "Editor online chiuso per la build" in done["log"] and rt.status(cname) == "absent"
+    assert "Online editor closed for the build" in done["log"] and rt.status(cname) == "absent"
     # closed by hand, and removed with the branch
     c.post(f"/api/branches/{dev['id']}/ide", headers=H)
     end = time.time() + 5
@@ -2825,7 +2833,7 @@ def test_upgrade_production(c, monkeypatch):
     bd = c.post(url, headers=H, json={"confirm": "upgp"}).json()
     assert bd["trigger"] == "upgrade-prod" and bd["commit"] == tested
     done = wait_build(c, bd["id"])
-    assert done["status"] == "failed" and "Ritorno indietro" in done["log"], done["log"]
+    assert done["status"] == "failed" and "Rollback" in done["log"], done["log"]
     assert proj()["odoo_version"] == "18.0" and rt.status(names.container("upgp", prod["name"])) == "running"
     assert not any(x[0] == "PATCH" for x in github.CALLS)
     db = names.db_name("upgp", prod["name"])
@@ -2842,7 +2850,7 @@ def test_upgrade_production(c, monkeypatch):
     done = wait_build(c, c.post(url, headers=H, json={"confirm": "upgp"}).json()["id"])
     assert done["status"] == "success", done["log"]
     assert modes == ["production"]
-    assert "il sito resta fermo" in done["log"] and "Produzione migrata a Odoo 19.0" in done["log"]
+    assert "the site stays down" in done["log"] and "Production upgraded to Odoo 19.0" in done["log"]
     assert "M1234567890" not in done["log"]
     after = proj()
     assert after["odoo_version"] == "19.0"

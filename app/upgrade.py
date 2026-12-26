@@ -68,7 +68,7 @@ def _clean(wd: Path) -> None:
 
 
 def _fake_service(wd: Path, target: str, out: Callable[[str], None]) -> None:
-    out(f"(simulato) richiesta di migrazione a Odoo {target} creata")
+    out(f"(simulated) upgrade request to Odoo {target} created")
     out("(simulated) upgrade completed")
     (wd / "upgraded.dump").write_bytes(b"FAKEDUMP upgraded")
     (wd / REPORT).write_text("<html><body><h1>Upgrade report (simulato)</h1></body></html>")
@@ -81,7 +81,7 @@ async def run_service(wd: Path, target: str, contract: str, out: Callable[[str],
     if settings.runtime == "fake":
         _fake_service(wd, target, out)
         return _dump_in(wd)
-    out("Scarico lo script ufficiale di Odoo da upgrade.odoo.com")
+    out("Downloading the official Odoo script from upgrade.odoo.com")
 
     def fetch() -> None:
         with urllib.request.urlopen(SCRIPT_URL, timeout=60) as r:  # noqa: S310 - fixed https URL
@@ -126,15 +126,15 @@ async def migrate(p, b, src, build_id: int, contract: str | None, out: Callable[
         return 1
     rel, wd = work_rel(p.name, build_id), work_dir(p.name, build_id)
     # no mkdir here: Postgres creates the folder while dumping (as its own user, so that it can write)
-    out(f"Migrazione a Odoo {target} del database di {src.name}: copia da mandare al servizio di Odoo")
+    out(f"Upgrade to Odoo {target} of the database of {src.name}: copy to send to the Odoo service")
     try:
         await T(rt.dump_db, sdb, f"{rel}/{ORIGIN}")
-        out("Invio al servizio di migrazione di Odoo: può durare da qualche minuto a qualche ora")
+        out("Sending to Odoo's upgrade service: it can take from a few minutes to a few hours")
         dump = await run_service(wd, target, contract, out)
         if not dump:
             out("ERROR: upgrade failed: the details are in the 'upgrade:' lines above")
             return 1
-        out(f"Database migrato ricevuto ({dump}): lo ripristino su questo branch")
+        out(f"Upgraded database received ({dump}): restoring it on this branch")
         await T(rt.restore_db, db, f"{rel}/{dump}")
         if settings.runtime != "fake":
             await backups.copy_filestore(p.name, src.name, p.name, b.name, out)
@@ -171,12 +171,12 @@ async def migrate_production(p, b, build_id: int, contract: str | None, out: Cal
     out(f"Production upgrade to Odoo {target}: copying the database as it is now, with the site stopped")
     try:
         await T(rt.dump_db, db, f"{rel}/{ORIGIN}")
-        out("Invio al servizio di migrazione di Odoo (modalità produzione): può durare da qualche minuto a qualche ora")
+        out("Sending to Odoo's upgrade service (production mode): it can take from a few minutes to a few hours")
         dump = await run_service(wd, target, contract, out, mode="production")
         if not dump:
             out("ERROR: upgrade failed: the details are in the 'upgrade:' lines above")
             return None
-        out(f"Database migrato ricevuto ({dump}): lo preparo accanto a quello attuale")
+        out(f"Upgraded database received ({dump}): preparing it next to the current one")
         await T(rt.restore_db, new, f"{rel}/{dump}")
         if settings.runtime != "fake":
             await backups.merge_filestore(p.name, b.name, wd / "filestore", out)

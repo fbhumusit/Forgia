@@ -500,7 +500,7 @@ class FakeRuntime:
             self.timeouts.append(timeout)
         if command[:2] == ["python3", "-c"] and len(command) == 5:  # Odoo.sh import
             self.dbs.add(command[4])
-            on_line("Database caricato: 3 utenti")
+            on_line("Database loaded: 3 users")
             on_line("Import completed")
             return 0
         if command[:2] == ["sh", "-c"] and "/out/forgia-backend.tar.gz" in command[2]:  # standby package
@@ -546,7 +546,7 @@ class FakeRuntime:
 
     def build_image(self, tag: str, files: dict, on_line) -> None:
         self.calls.append(("build", tag))
-        on_line(f"(simulato) build {tag}")
+        on_line(f"(simulated) build {tag}")
 
     def relabel(self, name: str, labels: dict) -> bool:
         self.calls.append(("relabel", name, labels))

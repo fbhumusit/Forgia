@@ -173,7 +173,7 @@ async def backup(project_id: int, project: str, branch: str, kind: str,
             except Exception:
                 prev_db = 0
         prog["db_est"], prog["fs_est"] = prev_db, prev_fs
-        out(f"Backup {kind}: dump di {db}")
+        out(f"Backup {kind}: dump of {db}")
         await asyncio.to_thread(rt.dump_db, db, rel + ".dump")
         prog["phase"] = "files"
         if settings.runtime != "fake":
@@ -359,7 +359,7 @@ async def send_offsite(project_id: int, backup_id: int, out: Callable[[str], Non
         label = dest_label(cfg)
         if prog is not None:
             prog.update(dest_index=i, dest_total=len(dests), dest_name=label)
-        out(f"Copia del backup fuori dalla VPS ({i}/{len(dests)}): {label}…")
+        out(f"Copying the backup off the VPS ({i}/{len(dests)}): {label}…")
         status, msg = await _send_one(cfg, rel, out)
         results.append({"id": cfg["id"], "name": label, "status": status, "message": msg})
         out(f"Off-site copy completed: {label}" if status == "ok"

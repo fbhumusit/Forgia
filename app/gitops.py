@@ -64,13 +64,13 @@ async def checkout(p: Project, branch: str, dest: Path, commit: str | None,
     if settings.runtime == "fake":
         dest.mkdir(parents=True, exist_ok=True)
         sha = commit or secrets.token_hex(20)
-        log(f"(simulato) checkout {p.repo}@{branch} {sha[:7]}")
+        log(f"(simulated) checkout {p.repo}@{branch} {sha[:7]}")
         return sha, "simulato", f"commit simulato su {branch}"
 
     url, tok = repo_url(p), p.git_token
     if not (dest / ".git").exists():
         dest.parent.mkdir(parents=True, exist_ok=True)
-        log(f"Clonazione {p.repo} ({branch})")
+        log(f"Cloning {p.repo} ({branch})")
         await _git(["clone", "--depth", "50", "--branch", branch, url, str(dest)], log, tok)
         await _git(["remote", "set-url", "origin", plain_url(p)], log, tok, dest)
     else:
@@ -82,7 +82,7 @@ async def checkout(p: Project, branch: str, dest: Path, commit: str | None,
         await _git(["checkout", "-f", commit], log, tok, dest)
     if (dest / ".gitmodules").is_file():
         auth = submodule_auth(p)
-        log("Sottomoduli: " + ("li scarico con il token del progetto" if auth else "li scarico senza token (solo pubblici)"))
+        log("Submodules: " + ("downloading them with the project token" if auth else "downloading them without a token (public only)"))
         await _git(auth + ["submodule", "sync", "--recursive"], log, tok, dest)
         try:
             await _git(auth + ["submodule", "update", "--init", "--recursive", "--depth", "1"], log, tok, dest)

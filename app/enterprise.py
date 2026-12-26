@@ -99,7 +99,7 @@ def _download(version: str, log, result: dict | None = None) -> int:
     shutil.rmtree(tmp, ignore_errors=True)
     auth = base64.b64encode(f"x-access-token:{token}".encode()).decode()
     env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
-    log(f"Scarico odoo/enterprise {version} da GitHub (qualche minuto)...")
+    log(f"Downloading odoo/enterprise {version} from GitHub (a few minutes)...")
     cur = r / version
     old = _meta(cur.resolve()) if cur.exists() else {}
     depth = ["--depth", "1"]
@@ -126,7 +126,7 @@ def _download(version: str, log, result: dict | None = None) -> int:
     shutil.rmtree(tmp / ".git", ignore_errors=True)
     if old.get("commit") == sha:
         shutil.rmtree(tmp, ignore_errors=True)
-        log(f"Gia' aggiornato: l'ultima modifica di Odoo e' del {date[:10]} ({subject[:120]})")
+        log(f"Already up to date: the latest Odoo change is from {date[:10]} ({subject[:120]})")
         return 0
     meta = {"commit": sha, "date": date, "subject": subject,
             "downloaded_at": datetime.now(timezone.utc).isoformat()}
@@ -145,16 +145,16 @@ def _download(version: str, log, result: dict | None = None) -> int:
         # first update after an older install: keep that folder as a release (running instances use it)
         legacy = r / f"{version}@precedente-{int(time.time())}"
         cur.rename(legacy)
-        log(f"La versione scaricata in precedenza resta in {legacy.name} finche' qualche istanza la usa")
+        log(f"The previously downloaded version stays in {legacy.name} while an instance uses it")
     link = r / f".link-{version}"
     link.unlink(missing_ok=True)
     link.symlink_to(release.name)
     os.replace(link, cur)  # atomic switch
     if result is not None:
         result["changed"] = True
-    log(f"Pronti {len(odoo.detect_modules(release))} moduli Enterprise {version}: "
-        f"ultima modifica di Odoo del {date[:10]} ({subject[:120]})")
-    log("Le istanze li useranno dalla prossima build: premi Ricostruisci sui branch che vuoi aggiornare.")
+    log(f"Ready: {len(odoo.detect_modules(release))} Enterprise {version} modules: "
+        f"latest Odoo change on {date[:10]} ({subject[:120]})")
+    log("Instances will use them from the next build: press Rebuild on the branches you want to update.")
     return 0
 
 
